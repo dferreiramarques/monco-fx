@@ -1,0 +1,20 @@
+Free, open-source circuit models of real audio hardware, for Windows 64-bit (VST3, CLAP and VST2). MIT licence.
+
+### Download
+- **`monco-fx-setup-windows-x64.exe`**: the installer. Pick the plugins and formats (VST3 and CLAP by default, VST2 optional); it can be removed from Windows' installed apps.
+- **`KappaHybrid60.vst3`, `ValveChannel.vst3`, `GreenRinger.vst3`**: a single plugin file you can drop straight into `C:\Program Files\Common Files\VST3\`. The `.clap` files go into `C:\Program Files\Common Files\CLAP\`.
+- **Zips**: all plugins, or one per plugin, with VST3/CLAP/VST2, instructions (EN/PT), licence and third-party notices.
+- `SHA256SUMS.txt`: checksums.
+
+### Plugins
+- **Kappa Hybrid 60 0.1 (new)**: guitar preamp after the Vexel Kappa Hybrid 60. Hi-Z/line input, two 12AU7 stages, switchable 12AX7 overdrive, active 4-band EQ, high/low-cut filter, natural valve compression (cathode bias shift + grid blocking), and a Fane Medusa 100 12" speaker sim in a closed cab with an SM57, built from the speaker's datasheet. Own UI with a magic-eye meter.
+- **Valve Channel 0.1**: valve mic preamp (DMP-1g-style EF86 / 13D9 / 5814A) with a console-style EQ. Own UI.
+- **Green Ringer 0.2**: octave-up fuzz after the Dan Armstrong Green Ringer. Si/Ge diodes, Balance, Wear.
+
+The installer and plugins aren't code-signed yet, so Windows SmartScreen may warn: choose *More info → Run anyway*.
+
+More about the suite: https://dferreiramarques.github.io/monco-fx/
+
+---
+
+**PT** — Instalador para Windows (escolhe plugins e formatos), ficheiros VST3 para arrastar diretamente para a pasta de plugins, e zips. Kappa Hybrid 60 (novo), Valve Channel e Green Ringer. Licença MIT.

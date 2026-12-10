@@ -1,12 +1,17 @@
 #!/bin/sh
-# Builds the Windows plugins (cross-compiled with mingw-w64) and packs the release zips.
-# Usage: tools/make-release.sh <version>      e.g. tools/make-release.sh 0.1.0
+# Builds the Windows plugins (cross-compiled with mingw-w64) and every release asset:
+#   monco-fx-setup-windows-x64.exe          installer (NSIS), all plugins, chooses formats
+#   <Plugin>.vst3 / <Plugin>.clap           single files you can drop straight into the plugin folder
+#   monco-fx-<ver>-windows-x64.zip + one zip per plugin, SHA256SUMS.txt
+# Asset names without a version stay valid at .../releases/latest/download/<name>.
+# Usage: tools/make-release.sh <version>      e.g. tools/make-release.sh 0.2.0
 set -e
 VER="${1:?version}"
 cd "$(dirname "$0")/.."
 make clean
 make windows
 OUT="release/$VER"; rm -rf "$OUT"; mkdir -p "$OUT"
+PLUGINS="KappaHybrid60 ValveChannel GreenRinger"
 pack() {  # name, files...
   name="$1"; shift
   dir="$OUT/stage/$name"; mkdir -p "$dir"
@@ -14,10 +19,16 @@ pack() {  # name, files...
   cp LICENSE packaging/INSTALL.txt packaging/THIRD_PARTY_NOTICES.txt "$dir/"
   (cd "$OUT/stage" && zip -qr "../$name.zip" "$name")
 }
-pack "monco-fx-$VER-windows-x64" GreenRinger.vst3 GreenRinger.clap GreenRinger-vst.dll ValveChannel.vst3 ValveChannel.clap ValveChannel-vst.dll KappaHybrid60.vst3 KappaHybrid60.clap KappaHybrid60-vst.dll
-pack "GreenRinger-$VER-windows-x64" GreenRinger.vst3 GreenRinger.clap GreenRinger-vst.dll
-pack "ValveChannel-$VER-windows-x64" ValveChannel.vst3 ValveChannel.clap ValveChannel-vst.dll
-pack "KappaHybrid60-$VER-windows-x64" KappaHybrid60.vst3 KappaHybrid60.clap KappaHybrid60-vst.dll
+all=""
+for p in $PLUGINS; do
+  pack "$p-$VER-windows-x64" "$p.vst3" "$p.clap" "$p-vst.dll"
+  all="$all $p.vst3 $p.clap $p-vst.dll"
+  # single-file VST3 (the module itself; Windows hosts accept it in the VST3 folder) and CLAP
+  cp "bin/$p.vst3/Contents/x86_64-win/$p.vst3" "$OUT/$p.vst3"
+  cp "bin/$p.clap" "$OUT/$p.clap"
+done
+pack "monco-fx-$VER-windows-x64" $all
 rm -rf "$OUT/stage"
-(cd "$OUT" && sha256sum *.zip > SHA256SUMS.txt)
+makensis -V2 -DVERSION="$VER" -DBIN=../bin -DOUTFILE="../$OUT/monco-fx-setup-windows-x64.exe" packaging/installer.nsi
+(cd "$OUT" && sha256sum *.exe *.zip *.vst3 *.clap > SHA256SUMS.txt)
 ls -la "$OUT"

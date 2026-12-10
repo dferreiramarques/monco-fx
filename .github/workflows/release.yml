@@ -1,0 +1,32 @@
+# Builds the Windows plugins, the installer and every download, then publishes a GitHub release.
+# Run it from Actions > Release > Run workflow, and type the version (e.g. 0.2.0).
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, without the v (e.g. 0.2.0)"
+        required: true
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install toolchain (mingw-w64, NSIS)
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64 nsis zip
+      - name: Build plugins, installer and zips
+        run: tools/make-release.sh "$VERSION"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" release/"$VERSION"/* \
+            --title "monco-fx $VERSION" \
+            --notes-file packaging/release-notes.md \
+            --target "$GITHUB_SHA"

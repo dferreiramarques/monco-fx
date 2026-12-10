@@ -15,8 +15,13 @@ Página do produto: `index.html` na raiz (GitHub Pages). O catálogo de plugins 
 
 ## Instalar (Windows)
 
-Descarrega o zip da última versão em [Releases](https://github.com/dferreiramarques/monco-fx/releases/latest):
-`monco-fx-<versão>-windows-x64.zip` traz os dois plugins; também há um zip por plugin.
+Na [última release](https://github.com/dferreiramarques/monco-fx/releases/latest):
+
+- **Instalador**: `monco-fx-setup-windows-x64.exe` (escolhe plugins e formatos; desinstala-se pelas aplicações do Windows)
+- **Ficheiro direto**: `<Plugin>.vst3` para arrastar para `C:\Program Files\Common Files\VST3\` (e `<Plugin>.clap` para a pasta CLAP)
+- **Zips**: todos os plugins ou um por plugin
+
+Instalação manual a partir dos zips:
 
 - **VST3**: copia a pasta `<Plugin>.vst3` para `C:\Program Files\Common Files\VST3\`
 - **CLAP**: copia `<Plugin>.clap` para `C:\Program Files\Common Files\CLAP\`
@@ -37,7 +42,8 @@ make -C plugins/ValveChannel jack   # standalone JACK (Linux) para testar a UI
 Os binários ficam em `bin/`. No Windows, a pasta `GreenRinger.vst3` vai para
 `C:\Program Files\Common Files\VST3\`.
 
-Para gerar os zips de uma release: `tools/make-release.sh <versão>` (fica em `release/<versão>/`).
+Para gerar uma release localmente: `tools/make-release.sh <versão>` (instalador NSIS, ficheiros diretos, zips e checksums em `release/<versão>/`).
+Para publicar: *Actions → Release → Run workflow* com a versão; o workflow compila tudo e cria a release com as notas de `packaging/release-notes.md`.
 
 ## Ferramentas de teste
 
