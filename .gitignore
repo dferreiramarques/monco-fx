@@ -1,0 +1,10 @@
+bin/
+build/
+*.o
+*.d
+*.wav
+*.zip
+tools/**/test
+tools/**/guitar
+tools/**/sine
+tools/**/wear
