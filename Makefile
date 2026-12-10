@@ -1,12 +1,14 @@
 #!/usr/bin/make -f
-# Build all pedals. Windows cross-build from Linux:  make windows
-PLUGINS = GreenRinger
-MINGW = WINDOWS=true CC=x86_64-w64-mingw32-gcc CXX=x86_64-w64-mingw32-g++ AR=x86_64-w64-mingw32-ar
+# Build all pedals/plugins.  Windows cross-build from Linux:  make windows
+PLUGINS = GreenRinger ValveChannel
+MINGW = WINDOWS=true CC=x86_64-w64-mingw32-gcc-posix CXX=x86_64-w64-mingw32-g++-posix AR=x86_64-w64-mingw32-ar
 
 all:
+	$(MAKE) -C dpf/dgl opengl
 	@for p in $(PLUGINS); do $(MAKE) -C plugins/$$p || exit 1; done
 windows:
+	$(MAKE) -C dpf/dgl opengl $(MINGW)
 	@for p in $(PLUGINS); do $(MAKE) -C plugins/$$p $(MINGW) || exit 1; done
 clean:
-	rm -rf bin build
+	rm -rf bin build dpf/build
 .PHONY: all windows clean

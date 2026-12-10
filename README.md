@@ -1,13 +1,14 @@
 # pedalboard-vst
 
-Modelos de pedais de efeito em plugin (VST3 / CLAP / VST2), feitos com [DPF](https://github.com/DISTRHO/DPF).
+Modelos de pedais e outro hardware de áudio em plugin (VST3 / CLAP / VST2), feitos com [DPF](https://github.com/DISTRHO/DPF).
 Objetivo: juntar os pedais numa pedalboard VST.
 
 ## Pedais
 
 | Pedal | Estado | Notas |
 |---|---|---|
-| Green Ringer (Dan Armstrong) | v0.2 | octave-up, modelo de circuito; parâmetros Drive, Level, Mix, Balance, Diode (Si/Ge), Wear |
+| Green Ringer (Dan Armstrong) | v0.2 | octave-up, modelo de circuito; parâmetros Drive, Level, Mix, Balance, Diode (Si/Ge), Wear; sem UI |
+| Valve Channel | v0.1 | pré de válvulas (esquema DMP-1g: EF86 → 13D9 → 5814A) + EQ de consola; Gain Mic/Line, Mic Z, Pad, High/Mid/Low/HPF, EQ, Phase, fader, Output, Power; UI NanoVG |
 
 ## Compilar
 
@@ -15,6 +16,7 @@ Objetivo: juntar os pedais numa pedalboard VST.
 git clone --recursive <este repo>
 make            # nativo (Linux)
 make windows    # cross-compile Windows 64-bit (precisa de mingw-w64)
+make -C plugins/ValveChannel jack   # standalone JACK (Linux) para testar a UI
 ```
 
 Os binários ficam em `bin/`. No Windows, a pasta `GreenRinger.vst3` vai para
@@ -26,6 +28,7 @@ Os binários ficam em `bin/`. No Windows, a pasta `GreenRinger.vst3` vai para
 
 ```sh
 g++ -O2 -o sine tools/green-ringer/sine.cpp && ./sine
+g++ -O2 -o vct tools/valve-channel-test.cpp && ./vct      # THD por posição de ganho + resposta do EQ
 ```
 
 ## Modelo do Green Ringer
