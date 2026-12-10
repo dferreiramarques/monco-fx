@@ -8,6 +8,7 @@ Objetivo: juntar os pedais numa pedalboard VST.
 | Pedal | Estado | Notas |
 |---|---|---|
 | Green Ringer (Dan Armstrong) | v0.2 | octave-up, modelo de circuito; parâmetros Drive, Level, Mix, Balance, Diode (Si/Ge), Wear; sem UI |
+| Kappa Hybrid 60 | v0.1 | pré de guitarra do Vexel Kappa Hybrid 60 (tese de mestrado de David Ferreira Marques): entrada Hi-Z/linha, 2x 12AU7, overdrive 12AX7, EQ ativa 4 bandas, filtro high/low cut, simulação de coluna provisória, olho mágico como VU; UI NanoVG |
 | Valve Channel | v0.1 | pré de válvulas (esquema DMP-1g: EF86 → 13D9 → 5814A) + EQ de consola; Gain Mic/Line, Mic Z, Pad, High/Mid/Low/HPF, EQ, Phase, fader, Output, Power; UI NanoVG |
 
 ## Instalar (Windows)
@@ -43,6 +44,7 @@ Para gerar os zips de uma release: `tools/make-release.sh <versão>` (fica em `r
 ```sh
 g++ -O2 -o sine tools/green-ringer/sine.cpp && ./sine
 g++ -O2 -o vct tools/valve-channel-test.cpp && ./vct      # THD por posição de ganho + resposta do EQ
+g++ -O2 -o kt tools/kappa-test.cpp && ./kt                # Kappa: nível e THD por ganho/OD
 ```
 
 ## Modelo do Green Ringer
@@ -57,5 +59,5 @@ deriva lenta de polarização, ripple a 50 Hz e ruído de fundo. 0 % = circuito 
 ## Licença
 
 [MIT](LICENSE) © 2026 David Ferreira Marques. Os binários incluem código de terceiros com licenças
-permissivas (DPF, pugl, NanoVG, cabeçalhos VST2/CLAP, fonte DejaVu): ver
+permissivas (DPF, pugl, NanoVG, cabeçalhos VST2/CLAP, fontes DejaVu, Lobster e Fira Sans): ver
 [packaging/THIRD_PARTY_NOTICES.txt](packaging/THIRD_PARTY_NOTICES.txt).

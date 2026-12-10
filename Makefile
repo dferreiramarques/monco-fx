@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
 # Build all pedals/plugins.  Windows cross-build from Linux:  make windows
-PLUGINS = GreenRinger ValveChannel
+PLUGINS = GreenRinger ValveChannel Kappa60
 MINGW = WINDOWS=true CC=x86_64-w64-mingw32-gcc-posix CXX=x86_64-w64-mingw32-g++-posix AR=x86_64-w64-mingw32-ar
 
 all:

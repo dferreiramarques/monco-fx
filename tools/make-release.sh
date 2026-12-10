@@ -14,9 +14,10 @@ pack() {  # name, files...
   cp LICENSE packaging/INSTALL.txt packaging/THIRD_PARTY_NOTICES.txt "$dir/"
   (cd "$OUT/stage" && zip -qr "../$name.zip" "$name")
 }
-pack "monco-fx-$VER-windows-x64" GreenRinger.vst3 GreenRinger.clap GreenRinger-vst.dll ValveChannel.vst3 ValveChannel.clap ValveChannel-vst.dll
+pack "monco-fx-$VER-windows-x64" GreenRinger.vst3 GreenRinger.clap GreenRinger-vst.dll ValveChannel.vst3 ValveChannel.clap ValveChannel-vst.dll KappaHybrid60.vst3 KappaHybrid60.clap KappaHybrid60-vst.dll
 pack "GreenRinger-$VER-windows-x64" GreenRinger.vst3 GreenRinger.clap GreenRinger-vst.dll
 pack "ValveChannel-$VER-windows-x64" ValveChannel.vst3 ValveChannel.clap ValveChannel-vst.dll
+pack "KappaHybrid60-$VER-windows-x64" KappaHybrid60.vst3 KappaHybrid60.clap KappaHybrid60-vst.dll
 rm -rf "$OUT/stage"
 (cd "$OUT" && sha256sum *.zip > SHA256SUMS.txt)
 ls -la "$OUT"
