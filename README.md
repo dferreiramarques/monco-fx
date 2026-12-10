@@ -3,6 +3,8 @@
 Modelos de pedais e outro hardware de áudio em plugin (VST3 / CLAP / VST2), feitos com [DPF](https://github.com/DISTRHO/DPF).
 Objetivo: juntar os pedais numa pedalboard VST.
 
+Página do produto: `index.html` na raiz (GitHub Pages). O catálogo de plugins e o roadmap estão em duas listas no topo do script (`PLUGINS` e `NEXT`); as imagens vivem em `docs/img/`.
+
 ## Pedais
 
 | Pedal | Estado | Notas |
