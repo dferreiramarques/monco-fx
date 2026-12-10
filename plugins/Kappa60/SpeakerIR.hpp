@@ -22,18 +22,40 @@ static const ResponsePoint kMedusa100[] = {
     {13000,77.5},{14500,75.5},{16000,72},{18000,73},{20000,71}
 };
 
+// Analog magnitude helpers (dB) for shaping the response with a cabinet and a microphone.
+namespace shape {
+inline double hp2(double f, double fc, double q) { const double x = f/fc; return 20*std::log10(x*x / std::sqrt((1-x*x)*(1-x*x) + (x/q)*(x/q))); }
+inline double lp2(double f, double fc, double q) { const double x = f/fc; return 20*std::log10(1.0 / std::sqrt((1-x*x)*(1-x*x) + (x/q)*(x/q))); }
+inline double hp1(double f, double fc) { const double x = f/fc; return 20*std::log10(x / std::sqrt(1 + x*x)); }
+inline double peak(double f, double f0, double q, double gainDb) {
+    const double A = std::pow(10.0, gainDb/40.0), x = f/f0;
+    const std::complex<double> s(0, x);
+    return 20*std::log10(std::abs((s*s + s*(A/q) + 1.0) / (s*s + s/(A*q) + 1.0)));
+}
+}
+
+// Closed-back 1x12 cabinet (sealed box resonance and boxiness) + Shure SM57 close on the cone.
+inline double closedCabSm57(double f) {
+    using namespace shape;
+    const double cab = hp2(f, 85.0, 1.15) + peak(f, 180.0, 1.0, 1.5);           // sealed-box roll-off + bump
+    const double mic = hp1(f, 70.0) + peak(f, 5800.0, 1.1, 4.5) + peak(f, 2800.0, 1.4, 1.0)
+                     + lp2(f, 13000.0, 0.7);                                       // SM57 presence, top roll-off
+    return cab + mic;
+}
+
 class SpeakerIR {
 public:
-    template <size_t N> void design(const ResponsePoint (&pts)[N], double fs) { design(pts, (int)N, fs); }
+    template <size_t N> void design(const ResponsePoint (&pts)[N], double fs, double (*extra)(double) = nullptr) { design(pts, (int)N, fs, extra); }
 
-    void design(const ResponsePoint* pts, int n, double fs) {
+    void design(const ResponsePoint* pts, int n, double fs, double (*extra)(double) = nullptr) {
         L = fs <= 50000 ? 1024 : fs <= 100000 ? 2048 : 4096;   // ~21 ms of response at any rate
         const int M = 4*L;                   // FFT size for the design
         std::vector<std::complex<double>> X(M);
-        const double ref = dbAt(pts, n, 1000.0);
+        auto total = [&](double f) { return dbAt(pts, n, f) + (extra && f > 0 ? extra(f) : 0.0); };
+        const double ref = total(1000.0);
         for (int k = 0; k <= M/2; ++k) {
             const double f = k * fs / M;
-            const double db = dbAt(pts, n, f) - ref;
+            const double db = (k == 0 ? total(fs/M) - 30.0 : total(f)) - ref;
             X[k] = std::log(std::pow(10.0, db/20.0) + 1e-9);     // log magnitude (real)
             if (k > 0 && k < M/2) X[M-k] = X[k];
         }

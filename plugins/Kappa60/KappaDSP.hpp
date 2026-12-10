@@ -13,6 +13,39 @@
 namespace kappa {
 using vc::Biquad; using vc::OnePole; using vc::AAFilter; using vc::ValveStage;
 
+// Valve stage with the two memory effects that give a real preamp its "natural compression":
+//  - cathode bias shift: Rk||Ck averages the plate current; when clipping makes that average
+//    rise, the cathode climbs, the grid is biased further negative and gain drops (tau ~ Rk*Ck)
+//  - grid blocking: on positive peaks the grid conducts and charges the coupling cap, which then
+//    shifts the stage towards cut-off and only bleeds off through the grid leak (tau ~ Rg*Cc)
+// Both recover after the note, which is the attack-then-settle "bloom".
+struct DynValveStage {
+    ValveStage st;
+    double kc = 1.0, aK = 0, vk = 0;          // cathode degeneration (gm*Rk), averaging coef, state
+    double aChg = 0, aDis = 0, gc = 0;        // coupling cap charge/discharge coefs, state
+    double share = 0.35;                      // share of the overdrive that the cap takes (Rsource vs grid)
+    void setup(double gain, double bias, double knee, double gridLimit, double gmRk,
+               double tauK, double tauGrid, double fs, double chargeShare = 0.35) {
+        share = chargeShare;
+        st.setup(gain, bias, knee, gridLimit);
+        kc = gmRk; aK = 1 - std::exp(-1/(tauK*fs));
+        aChg = 1 - std::exp(-1/(0.0004*fs)); aDis = 1 - std::exp(-1/(tauGrid*fs));
+    }
+    void reset() { vk = gc = 0; }
+    inline double process(double v) {
+        // grid voltage after the coupling cap; it conducts once it swings past the bias (grid ~ 0 V)
+        const double th = st.Vb * 0.85 + vk;
+        double g = v - gc;
+        if (g > th) gc += aChg * (g - th) * share;     // grid current charges the cap (partial: Rg/Rsource)
+        else gc -= aDis * gc;                         // bleeds off through the grid leak
+        g = v - gc;
+        const double out = st.process(g - vk);        // cathode rise reduces grid-cathode drive
+        const double di = -out / st.A;                // plate-current deviation (grid-volt units)
+        vk += aK * (kc * di - vk);
+        return out;
+    }
+};
+
 class Amp {
 public:
     void setSampleRate(double sr) {
@@ -24,18 +57,19 @@ public:
         odPre.setLP(700.0, fo);          // OD stage: bright-ish coupling (bass trimmed before clipping)
         odPost.setLP(6500.0, fo);        // fizz tamer after the 12AX7 (Miller / plate cap)
         // 12AU7: low mu, lots of headroom (hi-fi style). 12AX7: high mu, early clipping.
-        au1.setup(11.0, 3.2, 1.4, 2.8);
-        au2.setup(11.0, 3.2, 1.4, 2.8);
-        ax.setup(55.0, 1.3, 3.0, 1.1);
-        speaker.design(kMedusa100, sr);   // Fane Medusa 100 12" (datasheet response)
+        //           gain bias knee grid  gm*Rk  tau cathode  tau grid
+        au1.setup(11.0, 3.2, 1.4, 2.8,  kGmRkAU, 0.035, 0.060, fo);   // 12AU7, Rk 1k5 / 22 uF
+        au2.setup(11.0, 3.2, 1.4, 2.8,  kGmRkAU, 0.035, 0.060, fo);
+        ax.setup (55.0, 1.3, 3.0, 1.1,  kGmRkAX, 0.025, 0.080, fo, 0.03);   // 12AX7, Rk 1k5 / 22 uF
+        speaker.design(kMedusa100, sr, closedCabSm57); cabSub.highpass(45.0, sr, 0.7);   // Fane Medusa 100 12" in a closed cab, SM57 close
         envA = 1-std::exp(-1/(0.010*sr)); envR = 1-std::exp(-1/(0.300*sr));
         smoothK = 1-std::exp(-1/(0.02*sr));
         dirty = true; reset();
     }
     void reset() {
         up.reset(); down.reset(); inHp.reset(); c1.reset(); c2.reset(); c3.reset(); outDc.reset();
-        odPre.reset(); odPost.reset();
-        for (auto* b : {&eq[0],&eq[1],&eq[2],&eq[3],&flt[0],&flt[1]}) b->reset();
+        odPre.reset(); odPost.reset(); au1.reset(); au2.reset(); ax.reset();
+        for (auto* b : {&eq[0],&eq[1],&eq[2],&eq[3],&flt[0],&flt[1],&cabSub}) b->reset();
         speaker.reset();
         env = 0; gainS = gainPot; odS = odPot; volS = vol; bypS = power ? 0 : 1;
     }
@@ -61,7 +95,7 @@ public:
         for (int b=0;b<4;++b) if (eqDb[b] != 0) y = eq[b].process(y);
         if (filter != kFilterOff) { y = flt[0].process(y); y = flt[1].process(y); }
         y *= volS;
-        if (cab) y = speaker.process((float)y) * kCabTrim;
+        if (cab) y = cabSub.process(speaker.process((float)y)) * kCabTrim;   // biquad cleans the sub-bass the short FIR can't
         const double a = std::fabs(y); env += (a > env ? envA : envR) * (a - env);
         return (float)((1-bypS)*y + bypS*in);
     }
@@ -76,10 +110,11 @@ private:
     double fs = 48000;
     AAFilter up, down;
     OnePole inHp, c1, c2, c3, outDc, odPre, odPost;
-    ValveStage au1, au2, ax;
-    Biquad eq[4], flt[2];
+    DynValveStage au1, au2, ax;
+    static constexpr double kGmRkAU = 1.6, kGmRkAX = 1.4;
+    Biquad eq[4], flt[2], cabSub;
     SpeakerIR speaker;
-    static constexpr double kCabTrim = 0.9;   // the speaker's +12 dB 2.2 kHz peak makes it louder; keep CAB on/off similar
+    static constexpr double kCabTrim = 0.8;   // the speaker's +12 dB 2.2 kHz peak makes it louder; keep CAB on/off similar
     bool hiZ=true, od=false, cab=true, power=true, dirty=true;
     double gainPot=0.1, odPot=0.1, vol=0.5, gainS=0.1, odS=0.1, volS=0.5, bypS=0, smoothK=0.001;
     double eqDb[4] = {0,0,0,0}; int filter = kFilterOff;

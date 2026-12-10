@@ -8,7 +8,7 @@ Objetivo: juntar os pedais numa pedalboard VST.
 | Pedal | Estado | Notas |
 |---|---|---|
 | Green Ringer (Dan Armstrong) | v0.2 | octave-up, modelo de circuito; parâmetros Drive, Level, Mix, Balance, Diode (Si/Ge), Wear; sem UI |
-| Kappa Hybrid 60 | v0.1 | pré de guitarra do Vexel Kappa Hybrid 60 (tese de mestrado de David Ferreira Marques): entrada Hi-Z/linha, 2x 12AU7, overdrive 12AX7, EQ ativa 4 bandas, filtro high/low cut, simulação de coluna Fane Medusa 100 (FIR a partir do datasheet), olho mágico como VU; UI NanoVG |
+| Kappa Hybrid 60 | v0.1 | pré de guitarra do Vexel Kappa Hybrid 60 (tese de mestrado de David Ferreira Marques): entrada Hi-Z/linha, 2x 12AU7, overdrive 12AX7, EQ ativa 4 bandas, filtro high/low cut, compressão natural das válvulas (deriva do cátodo + bloqueio de grelha), simulação Fane Medusa 100 em caixa fechada com SM57 (FIR a partir do datasheet), olho mágico como VU; UI NanoVG |
 | Valve Channel | v0.1 | pré de válvulas (esquema DMP-1g: EF86 → 13D9 → 5814A) + EQ de consola; Gain Mic/Line, Mic Z, Pad, High/Mid/Low/HPF, EQ, Phase, fader, Output, Power; UI NanoVG |
 
 ## Instalar (Windows)
