@@ -20,7 +20,7 @@ protected:
     const char* getDescription() const override { return "Dan Armstrong Green Ringer octave-up, circuit-based model"; }
     const char* getMaker() const override { return "monco"; }
     const char* getHomePage() const override { return "https://monco.io"; }
-    const char* getLicense() const override { return "ISC"; }
+    const char* getLicense() const override { return "MIT"; }
     uint32_t getVersion() const override { return d_version(0, 2, 0); }
 
     void initParameter(uint32_t i, Parameter& p) override {

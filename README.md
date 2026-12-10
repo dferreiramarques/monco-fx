@@ -10,6 +10,18 @@ Objetivo: juntar os pedais numa pedalboard VST.
 | Green Ringer (Dan Armstrong) | v0.2 | octave-up, modelo de circuito; parâmetros Drive, Level, Mix, Balance, Diode (Si/Ge), Wear; sem UI |
 | Valve Channel | v0.1 | pré de válvulas (esquema DMP-1g: EF86 → 13D9 → 5814A) + EQ de consola; Gain Mic/Line, Mic Z, Pad, High/Mid/Low/HPF, EQ, Phase, fader, Output, Power; UI NanoVG |
 
+## Instalar (Windows)
+
+Descarrega o zip da última versão em [Releases](https://github.com/dferreiramarques/monco-fx/releases/latest):
+`monco-fx-<versão>-windows-x64.zip` traz os dois plugins; também há um zip por plugin.
+
+- **VST3**: copia a pasta `<Plugin>.vst3` para `C:\Program Files\Common Files\VST3\`
+- **CLAP**: copia `<Plugin>.clap` para `C:\Program Files\Common Files\CLAP\`
+- **VST2**: copia `<Plugin>-vst.dll` para a pasta VST2 do teu DAW (só se precisares)
+
+Depois volta a procurar plugins no DAW (aparecem com o fabricante **monco**). Os binários não estão
+assinados, por isso o Windows pode avisar ao descompactar.
+
 ## Compilar
 
 ```sh
@@ -21,6 +33,8 @@ make -C plugins/ValveChannel jack   # standalone JACK (Linux) para testar a UI
 
 Os binários ficam em `bin/`. No Windows, a pasta `GreenRinger.vst3` vai para
 `C:\Program Files\Common Files\VST3\`.
+
+Para gerar os zips de uma release: `tools/make-release.sh <versão>` (fica em `release/<versão>/`).
 
 ## Ferramentas de teste
 
@@ -39,3 +53,9 @@ Q3 seguidor → C4 HPF. Oversampling 4x.
 
 **Wear** simula perda eletrónica: tolerâncias fixas de componentes, quebra de tensão da bateria,
 deriva lenta de polarização, ripple a 50 Hz e ruído de fundo. 0 % = circuito ideal.
+
+## Licença
+
+[MIT](LICENSE) © 2026 David Ferreira Marques. Os binários incluem código de terceiros com licenças
+permissivas (DPF, pugl, NanoVG, cabeçalhos VST2/CLAP, fonte DejaVu): ver
+[packaging/THIRD_PARTY_NOTICES.txt](packaging/THIRD_PARTY_NOTICES.txt).
