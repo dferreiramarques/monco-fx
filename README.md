@@ -1,4 +1,4 @@
-# pedalboard-vst
+# monco-fx
 
 Modelos de pedais e outro hardware de áudio em plugin (VST3 / CLAP / VST2), feitos com [DPF](https://github.com/DISTRHO/DPF).
 Objetivo: juntar os pedais numa pedalboard VST.
@@ -13,7 +13,7 @@ Objetivo: juntar os pedais numa pedalboard VST.
 ## Compilar
 
 ```sh
-git clone --recursive <este repo>
+git clone --recursive https://github.com/dferreiramarques/monco-fx
 make            # nativo (Linux)
 make windows    # cross-compile Windows 64-bit (precisa de mingw-w64)
 make -C plugins/ValveChannel jack   # standalone JACK (Linux) para testar a UI
