@@ -7,6 +7,7 @@
 #pragma once
 #include "../ValveChannel/ValveChannelDSP.hpp"   // Biquad, OnePole, AAFilter, ValveStage
 #include "KappaParams.hpp"
+#include "SpeakerIR.hpp"
 #include <initializer_list>
 
 namespace kappa {
@@ -26,9 +27,7 @@ public:
         au1.setup(11.0, 3.2, 1.4, 2.8);
         au2.setup(11.0, 3.2, 1.4, 2.8);
         ax.setup(55.0, 1.3, 3.0, 1.1);
-        cabHp.highpass(85.0, sr, 0.75);  cabRes.peak(115.0, sr, 1.4, 3.0);
-        cabMid.peak(420.0, sr, 1.0, -2.5); cabPres.peak(2400.0, sr, 1.6, 3.0);
-        cabLp1.lowpass(5200.0, sr, 0.54); cabLp2.lowpass(5200.0, sr, 1.31);
+        speaker.design(kMedusa100, sr);   // Fane Medusa 100 12" (datasheet response)
         envA = 1-std::exp(-1/(0.010*sr)); envR = 1-std::exp(-1/(0.300*sr));
         smoothK = 1-std::exp(-1/(0.02*sr));
         dirty = true; reset();
@@ -36,7 +35,8 @@ public:
     void reset() {
         up.reset(); down.reset(); inHp.reset(); c1.reset(); c2.reset(); c3.reset(); outDc.reset();
         odPre.reset(); odPost.reset();
-        for (auto* b : {&eq[0],&eq[1],&eq[2],&eq[3],&flt[0],&flt[1],&cabHp,&cabRes,&cabMid,&cabPres,&cabLp1,&cabLp2}) b->reset();
+        for (auto* b : {&eq[0],&eq[1],&eq[2],&eq[3],&flt[0],&flt[1]}) b->reset();
+        speaker.reset();
         env = 0; gainS = gainPot; odS = odPot; volS = vol; bypS = power ? 0 : 1;
     }
     void setParams(const float* p) {
@@ -61,7 +61,7 @@ public:
         for (int b=0;b<4;++b) if (eqDb[b] != 0) y = eq[b].process(y);
         if (filter != kFilterOff) { y = flt[0].process(y); y = flt[1].process(y); }
         y *= volS;
-        if (cab) { y = cabHp.process(y); y = cabRes.process(y); y = cabMid.process(y); y = cabPres.process(y); y = cabLp1.process(y); y = cabLp2.process(y); }
+        if (cab) y = speaker.process((float)y) * kCabTrim;
         const double a = std::fabs(y); env += (a > env ? envA : envR) * (a - env);
         return (float)((1-bypS)*y + bypS*in);
     }
@@ -77,7 +77,9 @@ private:
     AAFilter up, down;
     OnePole inHp, c1, c2, c3, outDc, odPre, odPost;
     ValveStage au1, au2, ax;
-    Biquad eq[4], flt[2], cabHp, cabRes, cabMid, cabPres, cabLp1, cabLp2;
+    Biquad eq[4], flt[2];
+    SpeakerIR speaker;
+    static constexpr double kCabTrim = 0.9;   // the speaker's +12 dB 2.2 kHz peak makes it louder; keep CAB on/off similar
     bool hiZ=true, od=false, cab=true, power=true, dirty=true;
     double gainPot=0.1, odPot=0.1, vol=0.5, gainS=0.1, odS=0.1, volS=0.5, bypS=0, smoothK=0.001;
     double eqDb[4] = {0,0,0,0}; int filter = kFilterOff;

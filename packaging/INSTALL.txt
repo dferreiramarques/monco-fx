@@ -15,7 +15,7 @@ Plugins
   Valve Channel — valve mic preamp (modelled on a DMP-1g style EF86/13D9/5814A circuit)
                   with a console-style EQ. Stereo, with its own UI.
   Kappa Hybrid 60 — guitar preamp after the Vexel Kappa Hybrid 60: Hi-Z/line input, 2x 12AU7,
-                  12AX7 overdrive, active 4-band EQ, high/low cut, provisional speaker sim. With its own UI.
+                  12AX7 overdrive, active 4-band EQ, high/low cut, Fane Medusa 100 speaker sim. With its own UI.
 
 The binaries are not code-signed; Windows/SmartScreen may warn when you unzip them.
 License: MIT (see LICENSE). Third-party code: see THIRD_PARTY_NOTICES.txt.
@@ -35,8 +35,8 @@ Plugins
   Valve Channel — pré de microfone a válvulas (modelado num circuito tipo DMP-1g,
                   EF86/13D9/5814A) com EQ de consola. Estéreo, com interface própria.
   Kappa Hybrid 60 — pré de guitarra baseado no Vexel Kappa Hybrid 60: entrada Hi-Z/linha, 2x 12AU7,
-                  overdrive 12AX7, EQ ativa de 4 bandas, filtro high/low cut, simulação de coluna
-                  provisória. Com interface própria.
+                  overdrive 12AX7, EQ ativa de 4 bandas, filtro high/low cut, simulação do
+                  altifalante Fane Medusa 100. Com interface própria.
 
 Os binários não estão assinados; o Windows/SmartScreen pode avisar ao descompactar.
 Licença: MIT (ver LICENSE). Código de terceiros: ver THIRD_PARTY_NOTICES.txt.
