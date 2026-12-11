@@ -1,5 +1,11 @@
 # Builds the Windows plugins, the installer and every download, then publishes a GitHub release.
 # Run it from Actions > Release > Run workflow, and type the version (e.g. 0.2.0).
+#
+# Code signing (SignPath): once the repository variable SIGNPATH_ORGANIZATION_ID and the secret
+# SIGNPATH_API_TOKEN exist, the plugins are signed before they are packaged (so the zips and the
+# installer carry signed plugins) and then the installer itself is signed. Two signing requests per
+# release, each approved in SignPath. Without that variable the release is built unsigned, as before.
+# Setup: packaging/signpath/README.md
 name: Release
 on:
   workflow_dispatch:
@@ -10,11 +16,13 @@ on:
         default: "0.2.0"
 permissions:
   contents: write
+  actions: read
 jobs:
   release:
     runs-on: ubuntu-24.04
     env:
       VERSION_INPUT: ${{ inputs.version }}
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - name: Check the version
         run: |
@@ -25,13 +33,75 @@ jobs:
           fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
           # published as a normal release even for -beta: GitHub's releases/latest links skip pre-releases
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
       - name: Install toolchain (mingw-w64, NSIS)
         run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64 nsis zip
-      - name: Build plugins, installer and zips
-        run: tools/make-release.sh "$VERSION"
+      - name: Build plugins
+        run: make clean && make windows
+
+      # ---- sign the plugins (SignPath only signs known PE extensions, so .vst3/.clap travel as .dll) ----
+      - name: Stage plugins for signing
+        if: env.SIGN == 'true'
+        run: tools/sign-stage.sh out sign/plugins
+      - name: Upload unsigned plugins
+        if: env.SIGN == 'true'
+        id: unsigned-plugins
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-plugins
+          path: sign/plugins/
+          if-no-files-found: error
+      - name: Sign plugins (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'monco-fx' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: plugins
+          github-artifact-id: ${{ steps.unsigned-plugins.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: sign/plugins-signed
+      - name: Put the signed plugins back in bin/
+        if: env.SIGN == 'true'
+        run: tools/sign-stage.sh in sign/plugins-signed
+
+      # ---- installer and zips, from the (signed) plugins ----
+      - name: Build installer and zips
+        run: NO_BUILD=1 tools/make-release.sh "$VERSION"
+
+      # ---- sign the installer ----
+      - name: Upload unsigned installer
+        if: env.SIGN == 'true'
+        id: unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: release/${{ env.VERSION }}/monco-fx-setup-windows-x64.exe
+          if-no-files-found: error
+      - name: Sign installer (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'monco-fx' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: sign/installer-signed
+      - name: Use the signed installer
+        if: env.SIGN == 'true'
+        run: |
+          cp sign/installer-signed/monco-fx-setup-windows-x64.exe "release/$VERSION/"
+          (cd "release/$VERSION" && sha256sum *.exe *.zip *.vst3 *.clap > SHA256SUMS.txt)
+
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

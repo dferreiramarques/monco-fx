@@ -5,14 +5,18 @@
 #   monco-fx-<ver>-windows-x64.zip + one zip per plugin, SHA256SUMS.txt
 # Asset names without a version stay valid at .../releases/latest/download/<name>.
 # Usage: tools/make-release.sh <version>      e.g. tools/make-release.sh 0.2.0
+#        NO_BUILD=1 tools/make-release.sh <version>   package bin/ as it is, without rebuilding
 set -e
 VER="${1:?version}"; VER="${VER#v}"
 # the installer's file version must be numeric: 0.2.0-beta -> 0.2.0
 NUMVER="${VER%%-*}"
 echo "$NUMVER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must look like 0.2.0 or 0.2.0-beta (got: $1)" >&2; exit 1; }
 cd "$(dirname "$0")/.."
-make clean
-make windows
+# NO_BUILD=1 packages what is already in bin/ (the release workflow signs the plugins first)
+if [ -z "$NO_BUILD" ]; then
+  make clean
+  make windows
+fi
 OUT="release/$VER"; rm -rf "$OUT"; mkdir -p "$OUT"
 PLUGINS="KappaHybrid60 ValveChannel GreenRinger"
 pack() {  # name, files...

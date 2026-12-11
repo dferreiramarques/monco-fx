@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "plugins": the 9 plugin binaries, staged as .dll by tools/sign-stage.sh -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file-set>
+      <include path="vst3/*.dll" min-matches="3" max-matches="3"/>
+      <include path="clap/*.dll" min-matches="3" max-matches="3"/>
+      <include path="vst2/*-vst.dll" min-matches="3" max-matches="3"/>
+      <for-each>
+        <authenticode-sign description="monco-fx audio plugin" description-url="https://github.com/dferreiramarques/monco-fx"/>
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

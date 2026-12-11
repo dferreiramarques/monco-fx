@@ -64,6 +64,18 @@ Q3 seguidor → C4 HPF. Oversampling 4x.
 **Wear** simula perda eletrónica: tolerâncias fixas de componentes, quebra de tensão da bateria,
 deriva lenta de polarização, ripple a 50 Hz e ruído de fundo. 0 % = circuito ideal.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [David Ferreira Marques](https://github.com/dferreiramarques)
+- Approvers: [David Ferreira Marques](https://github.com/dferreiramarques)
+- Only the binaries built by the `Release` workflow from this repository are signed.
+
+Privacy policy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+Configuração da assinatura: [packaging/signpath/README.md](packaging/signpath/README.md).
+
 ## Licença
 
 [MIT](LICENSE) © 2026 David Ferreira Marques. Os binários incluem código de terceiros com licenças
