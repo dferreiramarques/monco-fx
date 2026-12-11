@@ -72,7 +72,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - Approvers: [David Ferreira Marques](https://github.com/dferreiramarques)
 - Only the binaries built by the `Release` workflow from this repository are signed.
 
-Privacy policy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+Privacy policy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Full policy: https://dferreiramarques.github.io/monco-fx/privacy.html
 
 Configuração da assinatura: [packaging/signpath/README.md](packaging/signpath/README.md).
 
