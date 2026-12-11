@@ -6,7 +6,10 @@
 # Asset names without a version stay valid at .../releases/latest/download/<name>.
 # Usage: tools/make-release.sh <version>      e.g. tools/make-release.sh 0.2.0
 set -e
-VER="${1:?version}"
+VER="${1:?version}"; VER="${VER#v}"
+# the installer's file version must be numeric: 0.2.0-beta -> 0.2.0
+NUMVER="${VER%%-*}"
+echo "$NUMVER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must look like 0.2.0 or 0.2.0-beta (got: $1)" >&2; exit 1; }
 cd "$(dirname "$0")/.."
 make clean
 make windows
@@ -29,6 +32,6 @@ for p in $PLUGINS; do
 done
 pack "monco-fx-$VER-windows-x64" $all
 rm -rf "$OUT/stage"
-makensis -V2 -DVERSION="$VER" -DBIN=../bin -DOUTFILE="../$OUT/monco-fx-setup-windows-x64.exe" packaging/installer.nsi
+makensis -V2 -DVERSION="$VER" -DNUMVER="$NUMVER" -DBIN=../bin -DOUTFILE="../$OUT/monco-fx-setup-windows-x64.exe" packaging/installer.nsi
 (cd "$OUT" && sha256sum *.exe *.zip *.vst3 *.clap > SHA256SUMS.txt)
 ls -la "$OUT"

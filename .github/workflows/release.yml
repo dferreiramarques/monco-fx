@@ -5,16 +5,26 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version, without the v (e.g. 0.2.0)"
+        description: "Version number: 0.2.0, or 0.2.0-beta (a leading v is fine)"
         required: true
+        default: "0.2.0"
 permissions:
   contents: write
 jobs:
   release:
     runs-on: ubuntu-24.04
     env:
-      VERSION: ${{ inputs.version }}
+      VERSION_INPUT: ${{ inputs.version }}
     steps:
+      - name: Check the version
+        run: |
+          v="${VERSION_INPUT#v}"
+          if ! echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::'$VERSION_INPUT' is not a version. Use numbers like 0.2.0, or 0.2.0-beta."
+            exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          # published as a normal release even for -beta: GitHub's releases/latest links skip pre-releases
       - uses: actions/checkout@v4
         with:
           submodules: recursive

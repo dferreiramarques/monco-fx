@@ -8,6 +8,9 @@ Unicode true
 !ifndef VERSION
   !define VERSION "0.0.0"
 !endif
+!ifndef NUMVER
+  !define NUMVER "${VERSION}"
+!endif
 !ifndef BIN
   !define BIN "..\bin"
 !endif
@@ -22,12 +25,12 @@ InstallDir "$PROGRAMFILES64\monco-fx"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "monco-fx ${VERSION} · MIT"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMVER}.0"
 VIAddVersionKey "ProductName" "monco-fx"
 VIAddVersionKey "CompanyName" "monco"
 VIAddVersionKey "LegalCopyright" "(c) 2026 David Ferreira Marques, MIT License"
 VIAddVersionKey "FileDescription" "monco-fx audio plugins installer"
-VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "FileVersion" "${NUMVER}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 
 !define MUI_ABORTWARNING
