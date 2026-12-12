@@ -13,6 +13,35 @@ P√°gina do produto: `index.html` na raiz (GitHub Pages). O cat√°logo de plugins 
 | Kappa Hybrid 60 | v0.1 | pr√© de guitarra do Vexel Kappa Hybrid 60 (tese de mestrado de David Ferreira Marques): entrada Hi-Z/linha, 2x 12AU7, overdrive 12AX7, EQ ativa 4 bandas, filtro high/low cut, compress√£o natural das v√°lvulas (deriva do c√°todo + bloqueio de grelha), simula√ß√£o Fane Medusa 100 em caixa fechada com SM57 (FIR a partir do datasheet), olho m√°gico como VU; UI NanoVG |
 | Valve Channel | v0.1 | pr√© de v√°lvulas (esquema DMP-1g: EF86 ‚Üí 13D9 ‚Üí 5814A) + EQ de consola; Gain Mic/Line, Mic Z, Pad, High/Mid/Low/HPF, EQ, Phase, fader, Output, Power; UI NanoVG |
 
+## Motor (engine)
+
+`engine/` junta todos os pedais numa biblioteca com uma API em C (`engine/monco_fx.h`): cat·logo em JSON,
+criar um pedal pelo id, mudar par‚metros e processar um buffer mono. A cadeia (ordem, ligar/desligar) fica
+do lado de quem usa o motor. … assim que o [Kerf](https://kerf.monco.io) usa os pedais, compilado para
+WebAssembly.
+
+| Id | Pedal | Notas |
+|---|---|---|
+| `kerf.comp` | Kerf Comp | aproxima o RMS da slice de um nÌvel alvo; *offline* (precisa da slice inteira) |
+| `kerf.bits` | Kerf Bits | reduÁ„o de bits |
+| `kerf.drive` | Kerf Drive | overdrive tanh |
+| `kerf.reverb` | Kerf Reverb | ecos curtos/longos normalizados ao pico; *offline* |
+| `monco.greenringer` | Green Ringer | o DSP do plugin |
+| `monco.valvechannel` | Valve Channel | o DSP do plugin (o Power fica escondido: o rack liga e desliga) |
+| `monco.kappa60` | Kappa Hybrid 60 | o DSP do plugin (Power e medidor escondidos) |
+
+Os quatro pedais `kerf.*` s„o o porte exato dos efeitos que o Kerf tinha em JavaScript (o teste compara-os
+amostra a amostra com o cÛdigo original).
+
+```sh
+source ../emsdk/emsdk_env.sh   # Emscripten
+make wasm                       # bin/wasm/monco-fx.js (wasm embutido) + testes
+```
+
+Para atualizar o Kerf, copia `bin/wasm/monco-fx.js` para `kerf/vendor/monco-fx.js`.
+Para juntar um pedal novo: descreve os par‚metros (`ParamInfo`), implementa `mfx::Pedal` e acrescenta-o a
+`kRegistry` em `engine/monco_fx.cpp`.
+
 ## Instalar (Windows)
 
 Na [√∫ltima release](https://github.com/dferreiramarques/monco-fx/releases/latest):

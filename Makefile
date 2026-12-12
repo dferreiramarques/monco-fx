@@ -9,6 +9,10 @@ all:
 windows:
 	$(MAKE) -C dpf/dgl opengl $(MINGW)
 	@for p in $(PLUGINS); do $(MAKE) -C plugins/$$p $(MINGW) || exit 1; done
+# monco-fx engine for browsers (Kerf): needs Emscripten (source emsdk_env.sh)
+wasm:
+	sh engine/build-wasm.sh
+	node engine/test/engine-test.js
 clean:
 	rm -rf bin build dpf/build
-.PHONY: all windows clean
+.PHONY: all windows wasm clean
