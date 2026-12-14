@@ -6,6 +6,7 @@
 #include "../Pedal.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace mfx {
@@ -127,7 +128,56 @@ private:
     double fs = 48000, drive = 0, mix = 0, tone = 100, out = 1, lp = 0; bool hard = false;
 };
 
-// ---- Reverb: a short or long train of echoes, peak-normalised ----
+// ---- Reverb: a train of echoes, then a 2 s diffuse tail (convolution with decaying noise) ----
+// Kerf used to run the diffuse part as a Web Audio ConvolverNode on its master output, after every
+// pedal. It now lives here, so the reverb sits where it is in the chain and its tail goes through the
+// pedals after it. The impulse response, its normalisation (Web Audio's, -58 dB at 44.1 kHz over the
+// RMS of the response) and the dry/wet blend are the same; the noise comes from a fixed seed.
+
+// In-place iterative radix-2 FFT on separate real/imaginary arrays; n is a power of two.
+static void fftInPlace(std::vector<double>& re, std::vector<double>& im, bool inverse) {
+    const size_t n = re.size();
+    for (size_t i = 1, j = 0; i < n; ++i) {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
+    }
+    for (size_t len = 2; len <= n; len <<= 1) {
+        const double ang = 2 * 3.141592653589793 / (double)len * (inverse ? 1 : -1);
+        const double wr = std::cos(ang), wi = std::sin(ang);
+        for (size_t i = 0; i < n; i += len) {
+            double cr = 1, ci = 0;
+            for (size_t k = 0; k < len / 2; ++k) {
+                const size_t a = i + k, b = a + len / 2;
+                const double tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+                re[b] = re[a] - tr; im[b] = im[a] - ti;
+                re[a] += tr; im[a] += ti;
+                const double nr = cr * wr - ci * wi;
+                ci = cr * wi + ci * wr; cr = nr;
+            }
+        }
+    }
+    if (inverse) for (size_t i = 0; i < n; ++i) { re[i] /= (double)n; im[i] /= (double)n; }
+}
+
+// The impulse response: 2 s of noise decaying by e^-3, scaled like Web Audio's ConvolverNode.
+static void reverbImpulse(double fs, std::vector<double>& h) {
+    const size_t len = (size_t)std::lround(2.0 * fs);
+    h.resize(len);
+    uint32_t x = 22222;   // fixed seed: the same tail every time
+    double sumSq = 0;
+    for (size_t i = 0; i < len; ++i) {
+        x = x * 1664525u + 1013904223u;
+        const double u = (double)x / 4294967296.0 * 2 - 1;
+        h[i] = u * std::exp(-3.0 * (double)i / (double)len);
+        sumSq += h[i] * h[i];
+    }
+    const double power = std::sqrt(sumSq / (double)len);
+    const double scale = 0.0012589254117941673 * (44100.0 / fs) / (power > 0.000125 ? power : 0.000125);
+    for (size_t i = 0; i < len; ++i) h[i] *= scale;
+}
+
 static const char* const kReverbModes[] = { "Short", "Long" };
 static const ParamInfo kReverbParams[] = {
     { "mode",  "Mode",  0, 1, 0, 1, "", kEnum, kReverbModes, false },
@@ -138,27 +188,40 @@ static const ParamInfo kReverbParams[] = {
 };
 static const PedalInfo kReverbInfo = {
     "kerf.reverb", "Reverb", "Kerf Reverb", "Kerf", "blue",
-    "Room (short) or hall (long) reflections.",
+    "Room (short) or hall (long) reflections with a diffuse tail.",
     true, kReverbParams, 5
 };
 
 class KerfReverb : public Pedal {
 public:
     const PedalInfo& info() const override { return kReverbInfo; }
-    void setSampleRate(double sr) override { fs = sr; }
+    void setSampleRate(double sr) override { if (sr != fs) { fs = sr; ir.clear(); specN = 0; } }
     void reset() override {}
     void setParam(int i, float v) override {
         if (i == 0) longMode = v > 0.5f; else if (i == 1) mix = v;
         else if (i == 2) size = v; else if (i == 3) decay = v; else if (i == 4) tone = v;
     }
+    // the last echo plus the 2 s diffuse tail
+    int tailSamples() const override {
+        if (wet() <= 0) return 0;
+        return (int)(delaySamples() * numDelays() + std::lround(2.0 * fs));
+    }
     void process(float* buf, int n) override {
-        // Kerf's knob goes 0..100 but only ever blended up to 50 % wet.
-        const double m = mix * 0.5 / 100.0;
+        const double m = wet();
         if (m <= 0 || n <= 0) return;
-        const double delayTime = (longMode ? 0.08 : 0.025) * (size / 100.0);
+        echoes(buf, n, m);
+        diffuse(buf, n, m);
+    }
+private:
+    // Kerf's knob goes 0..100 but only ever blended up to 50 % wet.
+    double wet() const { return mix * 0.5 / 100.0; }
+    int numDelays() const { return longMode ? 12 : 3; }
+    long delaySamples() const { return (long)std::floor((longMode ? 0.08 : 0.025) * (size / 100.0) * fs); }
+
+    // the echo train, peak-normalised (Kerf's original reverb)
+    void echoes(float* buf, int n, double m) {
         const double decayRate = std::min(0.95, (longMode ? 0.65 : 0.25) * (decay / 100.0));
-        const int numDelays = longMode ? 12 : 3;
-        const long delaySamples = (long)std::floor(delayTime * fs);
+        const long ds = delaySamples();
         // the echoes come from a damped copy of the input when Tone is below 100
         src.assign(buf, buf + n);
         if (tone < 100) {
@@ -167,8 +230,8 @@ public:
             for (int i = 0; i < n; ++i) { y += a * (src[i] - y); src[i] = y; }
         }
         out.assign(buf, buf + n);
-        for (int d = 0; d < numDelays && delaySamples > 0; ++d) {
-            const long delay = delaySamples * (d + 1);
+        for (int d = 0; d < numDelays() && ds > 0; ++d) {
+            const long delay = ds * (d + 1);
             const double dec = std::pow(decayRate, d + 1);
             for (long i = delay; i < n; ++i) out[i] += src[i - delay] * dec;
         }
@@ -177,9 +240,32 @@ public:
         const double norm = peak > 1 ? 1.0 / peak : 1.0;
         for (int i = 0; i < n; ++i) buf[i] = (float)(buf[i] * (1 - m) + out[i] * norm * m);
     }
-private:
+
+    // dry * (1 - m) + (input convolved with the impulse response) * m, by FFT
+    void diffuse(float* buf, int n, double m) {
+        if (ir.empty()) reverbImpulse(fs, ir);
+        size_t N = 1;
+        while (N < (size_t)n + ir.size() - 1) N <<= 1;
+        if (N != specN) {   // spectrum of the response for this FFT size
+            hr.assign(N, 0); hi.assign(N, 0);
+            std::copy(ir.begin(), ir.end(), hr.begin());
+            fftInPlace(hr, hi, false);
+            specN = N;
+        }
+        xr.assign(N, 0); xi.assign(N, 0);
+        for (int i = 0; i < n; ++i) xr[i] = buf[i];
+        fftInPlace(xr, xi, false);
+        for (size_t k = 0; k < N; ++k) {
+            const double r = xr[k] * hr[k] - xi[k] * hi[k], im = xr[k] * hi[k] + xi[k] * hr[k];
+            xr[k] = r; xi[k] = im;
+        }
+        fftInPlace(xr, xi, true);
+        for (int i = 0; i < n; ++i) buf[i] = (float)(buf[i] * (1 - m) + xr[i] * m);
+    }
+
     double fs = 48000, mix = 0, size = 100, decay = 100, tone = 100; bool longMode = false;
-    std::vector<double> src, out;
+    std::vector<double> src, out, ir, hr, hi, xr, xi;
+    size_t specN = 0;
 };
 
 } // namespace mfx

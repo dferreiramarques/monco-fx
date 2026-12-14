@@ -21,15 +21,6 @@ const ref = {
     bits(data, bits, mix) {
         const l = Math.pow(2, bits);
         return data.map(s => s * (1 - mix / 100) + (Math.round(s * l) / l) * (mix / 100));
-    },
-    reverb(data, mode, mix, sr) {   // mix 0..50 as stored in state
-        const dt = mode === 'short' ? 0.025 : 0.08, dr = mode === 'short' ? 0.25 : 0.65, nd = mode === 'short' ? 3 : 12;
-        const ds = Math.floor(dt * sr);
-        let out = [...data];
-        for (let d = 0; d < nd; d++) { const del = ds * (d + 1), dec = Math.pow(dr, d + 1); for (let i = del; i < data.length; i++) out[i] += data[i - del] * dec; }
-        let mx = 0; for (let i = 0; i < out.length; i++) mx = Math.max(mx, Math.abs(out[i]));
-        if (mx > 1) out = out.map(s => s / mx);
-        return data.map((o, i) => o * (1 - mix / 100) + out[i] * (mix / 100));
     }
 };
 
@@ -78,6 +69,32 @@ const ext = {
     }
 };
 
+// ---- reference for the diffuse tail of kerf.reverb: same impulse response, direct convolution ----
+function reverbImpulse(fs) {
+    const len = Math.round(2 * fs), h = new Float64Array(len);
+    let x = 22222, sumSq = 0;
+    for (let i = 0; i < len; i++) {
+        x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+        h[i] = (x / 4294967296 * 2 - 1) * Math.exp(-3 * i / len);
+        sumSq += h[i] * h[i];
+    }
+    const power = Math.sqrt(sumSq / len);
+    const scale = 0.0012589254117941673 * (44100 / fs) / Math.max(power, 0.000125);
+    for (let i = 0; i < len; i++) h[i] *= scale;
+    return h;
+}
+// reverb = echo train (ext.reverb), then dry*(1-m) + conv*m; returns a function index -> expected value
+function reverbRef(data, mode, knob, size, decay, tone, sr) {
+    const e = ext.reverb(data, mode, knob, size, decay, tone, sr).map(Math.fround);   // the engine keeps floats between stages
+    const h = reverbImpulse(sr), m = knob * 0.5 / 100;
+    if (m <= 0) return (i) => data[i];
+    return (i) => {
+        let acc = 0;
+        for (let j = 0, top = Math.min(i, h.length - 1); j <= top; j++) acc += e[i - j] * h[j];
+        return e[i] * (1 - m) + acc * m;
+    };
+}
+
 function makeSignal(n, sr) {
     const x = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -116,24 +133,48 @@ MoncoFX().then((m) => {
         ['kerf.comp', [1, 70], inArr],
         ['kerf.bits', [4, 80], ref.bits(inArr, 4, 80)],
         ['kerf.drive', [60, 50], ref.drive(inArr, 60, 50)],
-        ['kerf.reverb', [0, 60], ref.reverb(inArr, 'short', 30, sr)],
-        ['kerf.reverb', [1, 100], ref.reverb(inArr, 'long', 50, sr)],
         ['kerf.drive', [60, 0], inArr],
         // the same pedals with every parameter at its default must not change anything
         ['kerf.comp', [5.5, 70, 30, 0], ref.comp(inArr, 5.5, 70)],
         ['kerf.drive', [60, 50, 100, 0, 0], ref.drive(inArr, 60, 50)],
         ['kerf.bits', [4, 80, 1, 0], ref.bits(inArr, 4, 80)],
-        ['kerf.reverb', [1, 100, 100, 100, 100], ref.reverb(inArr, 'long', 50, sr)],
         // the newer parameters
         ['kerf.comp', [6, 80, 55, -4.5], ext.comp(inArr, 6, 80, 55, -4.5)],
         ['kerf.bits', [6, 90, 8, 3], ext.bits(inArr, 6, 90, 8, 3)],
         ['kerf.drive', [70, 100, 35, 1, -6], ext.drive(inArr, 70, 100, 35, 1, -6, sr)],
         ['kerf.drive', [40, 60, 100, 1, 2], ext.drive(inArr, 40, 60, 100, 1, 2, sr)],
-        ['kerf.reverb', [0, 80, 160, 130, 30], ext.reverb(inArr, 0, 80, 160, 130, 30, sr)],
-        ['kerf.reverb', [1, 100, 60, 70, 100], ext.reverb(inArr, 1, 100, 60, 70, 100, sr)],
     ];
     for (const [id, params, want] of cases) {
         const h = create(id); cmp(`${id} [${params}]`, run(h, params).out, want); m._mfx_destroy(h);
+    }
+    // Reverb: echo train + diffuse tail. Checked on the first 3000 samples and 60 spread over the rest.
+    const idx = [...Array(3000).keys(), ...Array.from({ length: 60 }, (_, k) => 3000 + Math.floor(k * (n - 3001) / 59))];
+    const reverbCases = [
+        [[0, 60], [0, 60, 100, 100, 100]],
+        [[1, 100], [1, 100, 100, 100, 100]],
+        [[0, 80, 160, 130, 30], [0, 80, 160, 130, 30]],
+        [[1, 100, 60, 70, 100], [1, 100, 60, 70, 100]],
+        [[1, 0], [1, 0, 100, 100, 100]],
+    ];
+    for (const [params, full] of reverbCases) {
+        const h = create('kerf.reverb');
+        const { out, ms } = run(h, params);
+        const want = reverbRef(inArr, ...full, sr);
+        let err = 0; for (const i of idx) err = Math.max(err, Math.abs(out[i] - Math.fround(want(i))));
+        const ok = err < 1e-6; if (!ok) fail++;
+        console.log(`${ok ? 'ok  ' : 'FAIL'} kerf.reverb [${params}]: max diff ${err.toExponential(2)}, ${ms.toFixed(1)} ms for 1 s`);
+        m._mfx_destroy(h);
+    }
+    // Tails: the reverb asks for its last echo plus 2 s; with Mix at 0, nothing
+    {
+        const h = create('kerf.reverb'), d = create('kerf.drive');
+        [1, 100].forEach((v, i) => m._mfx_set_param(h, i, v));
+        const want = Math.floor(0.08 * sr) * 12 + 2 * sr, got = m._mfx_tail_samples(h);
+        m._mfx_set_param(h, 1, 0);
+        const none = m._mfx_tail_samples(h), others = m._mfx_tail_samples(d);
+        const ok = got === want && none === 0 && others === 0; if (!ok) fail++;
+        console.log(`${ok ? 'ok  ' : 'FAIL'} tail samples: reverb ${got} (want ${want}), mix 0 -> ${none}, drive -> ${others}`);
+        m._mfx_destroy(h); m._mfx_destroy(d);
     }
     for (const p of catalog.pedals.filter(p => p.group === 'monco')) {
         const h = create(p.id);

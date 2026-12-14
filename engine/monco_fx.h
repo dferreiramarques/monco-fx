@@ -6,6 +6,10 @@
  *
  * Pedals marked "offline" in the catalogue analyse the whole buffer they get, so give them the whole
  * slice in one mfx_process() call (after mfx_reset()).
+ *
+ * Tails: a pedal can keep sounding after its input ends (a reverb). Before processing a pedal, ask
+ * mfx_tail_samples() and append that many zeros to the buffer; the pedals after it get the longer
+ * buffer too, so the tail goes through the rest of the chain.
  */
 #ifndef MONCO_FX_H
 #define MONCO_FX_H
@@ -14,7 +18,7 @@
 extern "C" {
 #endif
 
-#define MFX_API_VERSION 1
+#define MFX_API_VERSION 2
 
 typedef struct mfx_pedal mfx_pedal;
 
@@ -43,6 +47,9 @@ void mfx_set_sample_rate(mfx_pedal* p, double sampleRate);
 void mfx_reset(mfx_pedal* p);
 /* Mono, in place. */
 void mfx_process(mfx_pedal* p, float* buf, int frames);
+/* Samples to append before this pedal so its tail fits (0 = none), for the current parameters
+ * and sample rate. Added in API 2. */
+int mfx_tail_samples(const mfx_pedal* p);
 
 #ifdef __cplusplus
 }

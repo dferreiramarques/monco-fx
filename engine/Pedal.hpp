@@ -40,6 +40,9 @@ public:
     virtual void setParam(int index, float value) = 0;
     // Mono, in place. Offline pedals expect the whole buffer in one call.
     virtual void process(float* buf, int n) = 0;
+    // How many samples the pedal keeps sounding after its input ends (a reverb's tail), with the
+    // current parameters. The host appends that many zeros to the buffer before this pedal.
+    virtual int tailSamples() const { return 0; }
 };
 
 inline float clampParam(const ParamInfo& p, float v) {

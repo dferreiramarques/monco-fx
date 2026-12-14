@@ -8,7 +8,7 @@
 #include <cstring>
 #include <string>
 
-#define MFX_ENGINE_VERSION "0.1.0"
+#define MFX_ENGINE_VERSION "0.2.0"
 
 using namespace mfx;
 
@@ -145,5 +145,7 @@ void mfx_process(mfx_pedal* p, float* buf, int frames) {
     if (!p || !buf || frames <= 0) return;
     p->dsp->process(buf, frames);
 }
+
+int mfx_tail_samples(const mfx_pedal* p) { return p ? p->dsp->tailSamples() : 0; }
 
 } // extern "C"
