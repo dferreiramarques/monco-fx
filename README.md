@@ -15,23 +15,23 @@ P√°gina do produto: `index.html` na raiz (GitHub Pages). O cat√°logo de plugins 
 
 ## Motor (engine)
 
-`engine/` junta todos os pedais numa biblioteca com uma API em C (`engine/monco_fx.h`): cat·logo em JSON,
-criar um pedal pelo id, mudar par‚metros e processar um buffer mono. A cadeia (ordem, ligar/desligar) fica
-do lado de quem usa o motor. … assim que o [Kerf](https://kerf.monco.io) usa os pedais, compilado para
+`engine/` junta todos os pedais numa biblioteca com uma API em C (`engine/monco_fx.h`): cat√°logo em JSON,
+criar um pedal pelo id, mudar par√¢metros e processar um buffer mono. A cadeia (ordem, ligar/desligar) fica
+do lado de quem usa o motor. √â assim que o [Kerf](https://kerf.monco.io) usa os pedais, compilado para
 WebAssembly.
 
 | Id | Pedal | Notas |
 |---|---|---|
-| `kerf.comp` | Kerf Comp | aproxima o RMS da slice de um nÌvel alvo; *offline* (precisa da slice inteira) |
-| `kerf.bits` | Kerf Bits | reduÁ„o de bits |
+| `kerf.comp` | Kerf Comp | aproxima o RMS da slice de um n√≠vel alvo; *offline* (precisa da slice inteira) |
+| `kerf.bits` | Kerf Bits | redu√ß√£o de bits |
 | `kerf.drive` | Kerf Drive | overdrive tanh |
 | `kerf.reverb` | Kerf Reverb | ecos curtos/longos normalizados ao pico; *offline* |
 | `monco.greenringer` | Green Ringer | o DSP do plugin |
 | `monco.valvechannel` | Valve Channel | o DSP do plugin (o Power fica escondido: o rack liga e desliga) |
 | `monco.kappa60` | Kappa Hybrid 60 | o DSP do plugin (Power e medidor escondidos) |
 
-Os quatro pedais `kerf.*` s„o o porte exato dos efeitos que o Kerf tinha em JavaScript (o teste compara-os
-amostra a amostra com o cÛdigo original).
+Os quatro pedais `kerf.*` s√£o o porte exato dos efeitos que o Kerf tinha em JavaScript (o teste compara-os
+amostra a amostra com o c√≥digo original).
 
 ```sh
 source ../emsdk/emsdk_env.sh   # Emscripten
@@ -39,7 +39,7 @@ make wasm                       # bin/wasm/monco-fx.js (wasm embutido) + testes
 ```
 
 Para atualizar o Kerf, copia `bin/wasm/monco-fx.js` para `kerf/vendor/monco-fx.js`.
-Para juntar um pedal novo: descreve os par‚metros (`ParamInfo`), implementa `mfx::Pedal` e acrescenta-o a
+Para juntar um pedal novo: descreve os par√¢metros (`ParamInfo`), implementa `mfx::Pedal` e acrescenta-o a
 `kRegistry` em `engine/monco_fx.cpp`.
 
 ## Instalar (Windows)
