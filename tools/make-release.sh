@@ -18,7 +18,7 @@ if [ -z "$NO_BUILD" ]; then
   make windows
 fi
 OUT="release/$VER"; rm -rf "$OUT"; mkdir -p "$OUT"
-PLUGINS="Pedalboard KappaHybrid60 ValveChannel GreenRinger"
+PLUGINS="Pedalboard KappaHybrid60 ValveChannel GreenRinger KerfComp KerfDrive KerfBits KerfReverb"
 pack() {  # name, files...
   name="$1"; shift
   dir="$OUT/stage/$name"; mkdir -p "$dir"

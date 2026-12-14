@@ -72,6 +72,18 @@ SectionGroupEnd
 SectionGroup /e "Green Ringer - octave-up fuzz" grp_green
   !insertmacro PLUGIN_FORMATS "GreenRinger"
 SectionGroupEnd
+SectionGroup /e "Kerf Comp - compressor" grp_kcomp
+  !insertmacro PLUGIN_FORMATS "KerfComp"
+SectionGroupEnd
+SectionGroup /e "Kerf Drive - overdrive" grp_kdrive
+  !insertmacro PLUGIN_FORMATS "KerfDrive"
+SectionGroupEnd
+SectionGroup /e "Kerf Bits - bit crusher" grp_kbits
+  !insertmacro PLUGIN_FORMATS "KerfBits"
+SectionGroupEnd
+SectionGroup /e "Kerf Reverb - room and hall" grp_kreverb
+  !insertmacro PLUGIN_FORMATS "KerfReverb"
+SectionGroupEnd
 
 Section "-common"
   ${If} ${RunningX64}
@@ -112,6 +124,10 @@ Section "Uninstall"
   !insertmacro UNINSTALL_PLUGIN "KappaHybrid60"
   !insertmacro UNINSTALL_PLUGIN "ValveChannel"
   !insertmacro UNINSTALL_PLUGIN "GreenRinger"
+  !insertmacro UNINSTALL_PLUGIN "KerfComp"
+  !insertmacro UNINSTALL_PLUGIN "KerfDrive"
+  !insertmacro UNINSTALL_PLUGIN "KerfBits"
+  !insertmacro UNINSTALL_PLUGIN "KerfReverb"
   RMDir "$PROGRAMFILES64\VSTPlugins\monco"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\INSTALL.txt"

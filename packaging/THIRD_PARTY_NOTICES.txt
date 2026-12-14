@@ -61,7 +61,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------
-pugl (ISC) - windowing, bundled with DPF (Valve Channel, Kappa Hybrid 60 and Pedalboard UIs)
+pugl (ISC) - windowing, bundled with DPF (Valve Channel, Kappa Hybrid 60, Pedalboard and Kerf pedal UIs)
 ------------------------------------------------------------------------
 Copyright 2011-2022 David Robillard <d@drobilla.net>
 
@@ -78,7 +78,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ------------------------------------------------------------------------
-NanoVG (zlib) - vector drawing, bundled with DPF (Valve Channel, Kappa Hybrid 60 and Pedalboard UIs)
+NanoVG (zlib) - vector drawing, bundled with DPF (Valve Channel, Kappa Hybrid 60, Pedalboard and Kerf pedal UIs)
 ------------------------------------------------------------------------
 Copyright (c) 2013 Mikko Mononen memon@inside.org
 
@@ -105,7 +105,7 @@ stb_truetype / stb_image by Sean Barrett (public domain / MIT), bundled with Nan
 Released into the public domain; alternatively under the MIT License.
 
 ------------------------------------------------------------------------
-DejaVu Sans font (Bitstream Vera / DejaVu license), embedded in the Valve Channel and Pedalboard UIs
+DejaVu Sans font (Bitstream Vera / DejaVu license), embedded in the Valve Channel, Pedalboard and Kerf pedal UIs
 ------------------------------------------------------------------------
 Fonts are (c) Bitstream (see below). DejaVu changes are in public domain.
 Glyphs imported from Arev fonts are (c) Tavmjong Bah (see below)

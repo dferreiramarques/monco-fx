@@ -256,6 +256,18 @@ const PLUGINS = [
   },
 ];
 
+PLUGINS.push(...[
+  ['kerf-comp', 'KerfComp', 'Kerf Comp', 'Compressor', 'Pulls the level towards a target you set, like Kerf\u2019s Comp, on a running RMS so it works on a live track.', [['Ratio','How far it pulls, 1\u20138'],['Mix','Dry/wet'],['Target','The level it pulls towards'],['Output','\u221212\u2026+12 dB']]],
+  ['kerf-drive', 'KerfDrive', 'Kerf Drive', 'Overdrive', 'Soft (tanh) or hard clipping with a tone control on the clipped signal.', [['Drive','Gain into the clipper'],['Mix','Dry/wet'],['Tone','Darker below 100 %'],['Shape','Soft / Hard'],['Output','\u221212\u2026+12 dB']]],
+  ['kerf-bits', 'KerfBits', 'Kerf Bits', 'Bit crusher', 'Fewer bits and a lower sample rate, for grit and aliasing.', [['Depth','2\u201316 bits'],['Mix','Dry/wet'],['Downsample','Hold each value for 1\u201332 samples'],['Output','\u221212\u2026+12 dB']]],
+  ['kerf-reverb', 'KerfReverb', 'Kerf Reverb', 'Reverb', 'Room (short) or hall (long) reflections followed by a 2 s diffuse tail.', [['Mode','Short / Long'],['Mix','Dry/wet'],['Size','Spacing of the echoes'],['Decay','How slowly they fade'],['Tone','Damping of the echoes']]],
+].map(([id, file, name, kind, desc, params]) => ({
+  id, file, name, version: '0.1', badge: 'New', kind: kind + ' \u00b7 from Kerf',
+  tags: ['Stereo', 'Own UI', 'VST3 \u00b7 CLAP \u00b7 VST2'], desc,
+  features: ['The same DSP as in Kerf and the Pedalboard (the monco-fx engine)', 'Every control on the pedal; the footswitch is bypass'],
+  params,
+})));
+
 const NEXT = [
   { title: 'In Kerf', text: 'The same effects inside the Kerf sampler, on the master and per slice, in the browser and on desktop.' },
   { title: 'Bluetooth footswitch', text: 'An ESP32 BLE-MIDI controller to switch pedals on and off, in Kerf and in the pedalboard.' },

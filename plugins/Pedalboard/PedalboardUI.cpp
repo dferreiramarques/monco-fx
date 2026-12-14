@@ -3,6 +3,7 @@
 // the end, ⋯ opens every control, the footswitch turns a pedal on and off.
 #include "DistrhoUI.hpp"
 #include "PedalboardShared.hpp"
+#include "../common/PedalLook.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -10,12 +11,10 @@
 START_NAMESPACE_DISTRHO
 
 static const float W = DISTRHO_UI_DEFAULT_WIDTH, H = DISTRHO_UI_DEFAULT_HEIGHT;
-static const float A0 = 0.75f * (float)M_PI, A1 = 2.25f * (float)M_PI;   // 270 degree sweep
 static const float RX = 24, RY = 78, PW = 132, PH = 270, GAP = 10;       // rack geometry
 static const float ADDW = 124;
 
-// DGL takes alpha as 0..1; these colours are written 0..255
-static Color rgba(int r, int g, int b, int a = 255) { return Color(r, g, b, a / 255.f); }
+using look::rgba;
 
 // The two controls on the pedal itself (the rest are behind ⋯), as in Kerf's rack
 static const struct { const char* pedal; const char* a; const char* b; } kMain[] = {
@@ -88,11 +87,7 @@ protected:
             editParameter(p, true); repaint();
             break; }
         case aButton: {
-            const mfx::ParamInfo& q = paramInfo(h->param);
-            float v = vals[h->param] + 1;
-            if (q.kind == mfx::kToggle) v = vals[h->param] > q.min ? q.min : q.max;
-            else if (v > q.max) v = q.min;
-            setParam(h->param, v, true);
+            setParam(h->param, look::nextValue(paramInfo(h->param), vals[h->param]), true);
             break; }
         case aOn: setParam(pb::onIndex(h->pedal), vals[pb::onIndex(h->pedal)] > 0.5f ? 0.f : 1.f, true); break;
         case aBypass: setParam(pb::kBypass, vals[pb::kBypass] > 0.5f ? 0.f : 1.f, true); break;
@@ -116,7 +111,7 @@ protected:
             const float d = dragY - my;
             float v = dragV + d / (fine ? 800.f : 200.f) * (q.max - q.min);
             if (q.kind != mfx::kKnob) v = dragV + std::round(d / 18.f);   // one step every 18 px
-            setParam(knobDrag, quantise(q, v));
+            setParam(knobDrag, look::quantise(q, v));
             return true;
         }
         if (pedalDrag >= 0) {
@@ -135,7 +130,7 @@ protected:
         const mfx::ParamInfo& q = paramInfo(h->param);
         const float s = ev.delta.getY() > 0 ? 1.f : -1.f;
         const float step = q.kind != mfx::kKnob ? 1.f : q.step > 0 ? q.step : (q.max - q.min) / 50.f;
-        setParam(h->param, quantise(q, vals[h->param] + s * step), true);
+        setParam(h->param, look::quantise(q, vals[h->param] + s * step), true);
         return true;
     }
 
@@ -154,13 +149,6 @@ private:
         return mfx::registryInfo(pb::pedalOf(index))->params[pb::slotOf(index) - 1];
     }
     float paramDef(int index) const { return paramInfo(index).def; }
-    static float quantise(const mfx::ParamInfo& q, float v) {
-        if (v < q.min) v = q.min;
-        if (v > q.max) v = q.max;
-        if (q.kind != mfx::kKnob) return std::round(v);
-        if (q.step > 0) v = q.min + std::round((v - q.min) / q.step) * q.step;
-        return v < q.min ? q.min : v > q.max ? q.max : v;
-    }
     void setParam(int p, float v, bool gesture = false) {
         vals[p] = v;
         if (gesture) editParameter(p, true);
@@ -174,24 +162,6 @@ private:
         setState("chain", buf);
         repaint();
     }
-    // Kerf's format: labels for lists, the step's decimals, the unit
-    static void format(const mfx::ParamInfo& q, float v, char* b, size_t cap) {
-        if (q.labels) {
-            int k = (int)std::lround(v - q.min);
-            const int n = (int)std::lround(q.max - q.min) + 1;
-            if (k < 0) k = 0;
-            if (k >= n) k = n - 1;
-            std::snprintf(b, cap, "%s", q.labels[k]);
-            return;
-        }
-        int dec = 0;
-        if (q.step > 0 && q.step < 1) dec = q.step < 0.05f ? 2 : 1;
-        else if (q.step <= 0) dec = 2;
-        if (q.unit[0] == '%') std::snprintf(b, cap, "%.*f%%", dec, v);
-        else if (q.unit[0]) std::snprintf(b, cap, "%.*f %s", dec, v, q.unit);
-        else std::snprintf(b, cap, "%.*f", dec, v);
-    }
-
     // ---------- hit testing ----------
     void addHot(Action a, int pedal, int param, float x, float y, float w, float h) {
         if (nHot < (int)(sizeof hots / sizeof hots[0])) hots[nHot++] = { a, pedal, param, x, y, w, h };
@@ -213,19 +183,8 @@ private:
         return c;
     }
 
-    // ---------- palette ----------
-    static Color pedalColor(const char* name) {
-        static const struct { const char* n; int r, g, b; } k[] = {
-            { "purple", 112, 72, 160 }, { "green", 52, 132, 88 }, { "orange", 214, 120, 40 },
-            { "blue", 52, 104, 178 }, { "red", 178, 52, 52 }, { "cream", 226, 214, 182 },
-            { "lime", 120, 176, 52 }, { "grey", 120, 124, 130 },
-        };
-        for (const auto& c : k) if (std::strcmp(c.n, name) == 0) return Color(c.r, c.g, c.b);
-        return rgba(120, 124, 130);
-    }
-    static bool isLight(const Color& c) { return c.red * 0.3f + c.green * 0.59f + c.blue * 0.11f > 0.62f; }
     void label(float x, float y, const char* s, float size, Color c, int align = ALIGN_CENTER | ALIGN_MIDDLE) {
-        fontSize(size); fillColor(c); textAlign(align); text(x, y, s, nullptr);
+        look::label(*this, x, y, s, size, c, align);
     }
 
     // ---------- drawing ----------
@@ -292,34 +251,17 @@ private:
         if (pedalDrag >= 0 && dragMoved) drawPedal(pedalDrag, dragX, RY - 6, false);
     }
 
-    void screw(float x, float y) {
-        beginPath(); circle(x, y, 3.6f); fillPaint(radialGradient(x - 1, y - 1, 0.5f, 4, rgba(230, 230, 234), rgba(110, 110, 116))); fill();
-        beginPath(); moveTo(x - 2.4f, y); lineTo(x + 2.4f, y); strokeColor(rgba(70, 70, 76)); strokeWidth(1); stroke();
-    }
-
     void drawPedal(int p, float x, float y, bool hot) {
         const mfx::PedalInfo* info = mfx::registryInfo(p);
-        const Color base = pedalColor(info->color);
-        const bool light = isLight(base);
-        const Color ink = light ? rgba(40, 36, 30) : rgba(250, 250, 252);
-        const Color inkDim = light ? rgba(40, 36, 30, 150) : rgba(250, 250, 252, 160);
+        const Color base = look::pedalColor(info->color), ink = look::ink(base), inkDim = look::inkDim(base);
         const bool isOn = vals[pb::onIndex(p)] > 0.5f, lit = isOn && vals[pb::kBypass] <= 0.5f;
-
-        // shadow, body, bevel
-        beginPath(); roundedRect(x + 2, y + 5, PW, PH, 11); fillColor(rgba(0, 0, 0, 110)); fill();
-        beginPath(); roundedRect(x, y, PW, PH, 11);
-        fillPaint(linearGradient(x, y, x, y + PH, Color(base, rgba(255, 255, 255), 0.16f), Color(base, rgba(0, 0, 0), 0.22f)));
-        fill();
-        strokeColor(rgba(0, 0, 0, 140)); strokeWidth(1); stroke();
-        screw(x + 9, y + 9); screw(x + PW - 9, y + 9); screw(x + 9, y + PH - 9); screw(x + PW - 9, y + PH - 9);
+        look::body(*this, x, y, PW, PH, base);
 
         // × and ⋯
         label(x + 24, y + 14, "\xc3\x97", 16, inkDim);
         label(x + PW - 24, y + 13, "\xe2\x8b\xaf", 16, inkDim);
         // LED
-        const float lx = x + PW / 2, ly = y + 15;
-        if (lit) { beginPath(); circle(lx, ly, 10); fillPaint(radialGradient(lx, ly, 1, 10, rgba(255, 70, 50, 200), rgba(255, 70, 50, 0))); fill(); }
-        beginPath(); circle(lx, ly, 4.5f); fillColor(lit ? rgba(255, 90, 70) : rgba(70, 30, 28)); fill();
+        look::led(*this, x + PW / 2, y + 15, lit);
         // name: the handle
         label(x + PW / 2, y + 42, info->name, 17, ink);
         if (hot) {
@@ -347,41 +289,17 @@ private:
 
         // footswitch
         const float fx = x + PW / 2, fy = y + 206;
-        beginPath(); circle(fx, fy + 2, 24); fillColor(rgba(0, 0, 0, 90)); fill();
-        beginPath(); circle(fx, fy, 23); fillPaint(radialGradient(fx - 6, fy - 7, 2, 26, rgba(246, 246, 248), rgba(120, 120, 126))); fill();
-        beginPath(); circle(fx, fy, 15); fillPaint(linearGradient(fx, fy - 15, fx, fy + 15, rgba(200, 200, 206), rgba(150, 150, 156))); fill();
-        beginPath(); circle(fx, fy, 15); strokeColor(rgba(90, 90, 96)); strokeWidth(1); stroke();
+        const look::Box fs = look::footswitch(*this, fx, fy);
         label(fx, fy + 38, isOn ? "ON" : "OFF", 11, inkDim);
         label(fx, y + PH - 12, info->group, 9.5f, inkDim);
-        if (hot) addHot(aOn, p, -1, fx - 26, fy - 26, 52, 52);
+        if (hot) addHot(aOn, p, -1, fs.x, fs.y, fs.w, fs.h);
     }
 
     // knob, or a button for switches and short lists
     void drawControl(int index, float cx, float cy, float r, Color ink, Color inkDim, bool hot) {
         const mfx::ParamInfo& q = paramInfo(index);
-        const float v = vals[index];
-        char b[48]; format(q, v, b, sizeof b);
-        const bool button = q.kind == mfx::kToggle || (q.kind == mfx::kEnum && q.max - q.min < 3);
-        if (button) {
-            const bool pressed = q.kind == mfx::kToggle && v > q.min;
-            beginPath(); roundedRect(cx - r - 6, cy - 13, 2 * r + 12, 26, 6);
-            fillColor(pressed ? rgba(255, 255, 255, 70) : rgba(0, 0, 0, 70)); fill();
-            strokeColor(rgba(0, 0, 0, 120)); strokeWidth(1); stroke();
-            label(cx, cy + 1, b, 12, ink);
-            if (hot) addHot(aButton, -1, index, cx - r - 6, cy - 13, 2 * r + 12, 26);
-        } else {
-            const float t = (v - q.min) / (q.max - q.min), ang = A0 + t * (A1 - A0);
-            beginPath(); arc(cx, cy, r + 4, A0, A1, CW); strokeColor(rgba(0, 0, 0, 90)); strokeWidth(3); stroke();
-            if (t > 0.001f) { beginPath(); arc(cx, cy, r + 4, A0, ang, CW); strokeColor(ink); strokeWidth(3); stroke(); }
-            beginPath(); circle(cx, cy + 2, r); fillColor(rgba(0, 0, 0, 80)); fill();
-            beginPath(); circle(cx, cy, r); fillPaint(radialGradient(cx - r * 0.3f, cy - r * 0.35f, 1, r * 1.3f, rgba(70, 70, 76), rgba(22, 22, 26))); fill();
-            beginPath(); moveTo(cx + std::cos(ang) * r * 0.3f, cy + std::sin(ang) * r * 0.3f);
-            lineTo(cx + std::cos(ang) * r * 0.9f, cy + std::sin(ang) * r * 0.9f);
-            strokeColor(rgba(240, 240, 244)); strokeWidth(2.4f); lineCap(ROUND); stroke();
-            label(cx, cy + r + 13, b, 11, ink);
-            if (hot) addHot(aKnob, -1, index, cx - r - 6, cy - r - 6, 2 * r + 12, 2 * r + 12);
-        }
-        label(cx, cy + r + 28, q.name, 11, inkDim);
+        const look::Box b = look::control(*this, q, vals[index], cx, cy, r, ink, inkDim);
+        if (hot) addHot(look::isButton(q) ? aButton : aKnob, -1, index, b.x, b.y, b.w, b.h);
     }
 
     void drawEditor(int p) {
@@ -395,10 +313,7 @@ private:
         const float cw = 104, ch = 108;
         const float pw = cols * cw + 40 < 380 ? 380 : cols * cw + 40, ph = 96 + rows * ch + 10;
         const float px = (W - pw) / 2, py = (H - ph) / 2;
-        const Color base = pedalColor(info->color);
-        const bool light = isLight(base);
-        const Color ink = light ? rgba(40, 36, 30) : rgba(250, 250, 252);
-        const Color inkDim = light ? rgba(40, 36, 30, 150) : rgba(250, 250, 252, 170);
+        const Color base = look::pedalColor(info->color), ink = look::ink(base), inkDim = look::inkDim(base);
         beginPath(); roundedRect(px, py, pw, ph, 12);
         fillPaint(linearGradient(px, py, px, py + ph, Color(base, rgba(255, 255, 255), 0.12f), Color(base, rgba(0, 0, 0), 0.25f)));
         fill();
@@ -417,16 +332,12 @@ private:
         if (knobDrag >= 0) drawBubble();
     }
 
-    void drawBubble() {
-        // the exact value, above the knob being turned
-        for (int i = 0; i < nHot; ++i) {
-            if (hots[i].act != aKnob || hots[i].param != knobDrag) continue;
-            char b[48]; format(paramInfo(knobDrag), vals[knobDrag], b, sizeof b);
-            const float cx = hots[i].x + hots[i].w / 2, y = hots[i].y - 14;
-            beginPath(); roundedRect(cx - 40, y - 12, 80, 24, 6); fillColor(rgba(16, 16, 18, 235)); fill();
-            label(cx, y, b, 12.5f, rgba(240, 240, 244));
-            return;
-        }
+    void drawBubble() {   // the exact value, above the knob being turned
+        for (int i = 0; i < nHot; ++i)
+            if (hots[i].act == aKnob && hots[i].param == knobDrag) {
+                look::bubble(*this, paramInfo(knobDrag), vals[knobDrag], { hots[i].x, hots[i].y, hots[i].w, hots[i].h });
+                return;
+            }
     }
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PedalboardUI)
