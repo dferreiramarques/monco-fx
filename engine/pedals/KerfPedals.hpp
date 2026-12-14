@@ -33,14 +33,16 @@ static const PedalInfo kCompInfo = {
 class KerfComp : public Pedal {
 public:
     const PedalInfo& info() const override { return kCompInfo; }
-    void setSampleRate(double) override {}
-    void reset() override {}
+    void setSampleRate(double sr) override { fs = sr; }
+    void reset() override { ms = -1; gs = 1; }
+    void setStreaming(bool on) override { streaming = on; }
     void setParam(int i, float v) override {
         if (i == 0) ratio = v; else if (i == 1) mix = v; else if (i == 2) target = v; else if (i == 3) out = dbToGain(v);
     }
     void process(float* buf, int n) override {
         if (ratio <= 1 || mix <= 0 || n <= 0) return;
         const double amount = (ratio - 1) / 7.0;
+        if (streaming) { processStreaming(buf, n, amount); return; }
         double rms = 0;
         for (int i = 0; i < n; ++i) rms += (double)buf[i] * buf[i];
         rms = std::sqrt(rms / n);
@@ -49,7 +51,23 @@ public:
         for (int i = 0; i < n; ++i) { const double s = buf[i]; buf[i] = (float)((s * (1 - m) + s * g * m) * out); }
     }
 private:
+    // Streaming: the slice's RMS becomes a running RMS (300 ms), the gain is capped at +18 dB so
+    // silence is not pulled up, and it glides (50 ms) instead of jumping.
+    void processStreaming(float* buf, int n, double amount) {
+        const double aEnv = 1 - std::exp(-1 / (0.3 * fs)), aGain = 1 - std::exp(-1 / (0.05 * fs));
+        const double m = mix / 100.0, t = target / 100.0;
+        for (int i = 0; i < n; ++i) {
+            const double s = buf[i];
+            if (ms < 0) ms = s * s;   // first sample after a reset
+            ms += aEnv * (s * s - ms);
+            const double rms = std::sqrt(ms);
+            const double gain = rms > 1e-4 ? std::min(8.0, t / rms) : 1.0;
+            gs += aGain * ((1 + amount * (gain - 1)) - gs);
+            buf[i] = (float)((s * (1 - m) + s * gs * m) * out);
+        }
+    }
     double ratio = 1, mix = 0, target = 30, out = 1;
+    double fs = 48000, ms = -1, gs = 1; bool streaming = false;
 };
 
 // ---- Bits: bit-depth and sample-rate reduction ----
@@ -195,19 +213,23 @@ static const PedalInfo kReverbInfo = {
 class KerfReverb : public Pedal {
 public:
     const PedalInfo& info() const override { return kReverbInfo; }
-    void setSampleRate(double sr) override { if (sr != fs) { fs = sr; ir.clear(); specN = 0; } }
-    void reset() override {}
+    void setSampleRate(double sr) override {
+        if (sr != fs) { fs = sr; ir.clear(); specN = 0; if (streaming) prepareStreaming(); }
+    }
+    void reset() override { clearStreaming(); }
+    void setStreaming(bool on) override { streaming = on; if (on) prepareStreaming(); }
     void setParam(int i, float v) override {
         if (i == 0) longMode = v > 0.5f; else if (i == 1) mix = v;
         else if (i == 2) size = v; else if (i == 3) decay = v; else if (i == 4) tone = v;
     }
     // the last echo plus the 2 s diffuse tail
     int tailSamples() const override {
-        if (wet() <= 0) return 0;
+        if (streaming || wet() <= 0) return 0;
         return (int)(delaySamples() * numDelays() + std::lround(2.0 * fs));
     }
     void process(float* buf, int n) override {
         const double m = wet();
+        if (streaming) { processStreaming(buf, n, m); return; }
         if (m <= 0 || n <= 0) return;
         echoes(buf, n, m);
         diffuse(buf, n, m);
@@ -263,9 +285,93 @@ private:
         for (int i = 0; i < n; ++i) buf[i] = (float)(buf[i] * (1 - m) + xr[i] * m);
     }
 
+    // ---- streaming: the same echoes through a delay line, the tail by uniform partitioned
+    // convolution (overlap-save, 256-sample blocks), so the diffuse part comes 256 samples late;
+    // nothing is peak-normalised (that needs the whole slice) ----
+    static const int kBlock = 256;
+    void prepareStreaming() {   // allocates: outside the audio thread
+        if (ir.empty()) reverbImpulse(fs, ir);
+        const size_t N = 2 * kBlock, bins = kBlock + 1;
+        parts = (int)((ir.size() + kBlock - 1) / kBlock);
+        partRe.assign((size_t)parts * bins, 0); partIm.assign((size_t)parts * bins, 0);
+        fr.assign(N, 0); fi.assign(N, 0);
+        for (int p = 0; p < parts; ++p) {
+            std::fill(fr.begin(), fr.end(), 0.0); std::fill(fi.begin(), fi.end(), 0.0);
+            for (int k = 0; k < kBlock && (size_t)(p * kBlock + k) < ir.size(); ++k) fr[k] = ir[(size_t)p * kBlock + k];
+            fftInPlace(fr, fi, false);
+            std::copy(fr.begin(), fr.begin() + bins, partRe.begin() + (size_t)p * bins);
+            std::copy(fi.begin(), fi.begin() + bins, partIm.begin() + (size_t)p * bins);
+        }
+        fdlRe.assign(partRe.size(), 0); fdlIm.assign(partIm.size(), 0);
+        accRe.assign(bins, 0); accIm.assign(bins, 0);
+        inBlock.assign(N, 0); wetBlock.assign(kBlock, 0);
+        size_t len = 1;   // longest echo: 0.08 s x Size 200 % x 12, plus room
+        while (len < (size_t)(2.0 * fs) + 2) len <<= 1;
+        line.assign(len, 0); lineMask = len - 1;
+        clearStreaming();
+    }
+    void clearStreaming() {
+        std::fill(fdlRe.begin(), fdlRe.end(), 0.0); std::fill(fdlIm.begin(), fdlIm.end(), 0.0);
+        std::fill(inBlock.begin(), inBlock.end(), 0.0); std::fill(wetBlock.begin(), wetBlock.end(), 0.0);
+        std::fill(line.begin(), line.end(), 0.0f);
+        fill = 0; fdlPos = 0; linePos = 0; toneY = 0; idle = true;
+    }
+    void processStreaming(float* buf, int n, double m) {
+        if (m <= 0 || line.empty()) { idle = true; return; }
+        if (idle) { clearStreaming(); idle = false; }   // back on: start from silence, not old echoes
+        const int nd = numDelays();
+        const long ds = delaySamples();
+        const double decayRate = std::min(0.95, (longMode ? 0.65 : 0.25) * (decay / 100.0));
+        double dec[12];
+        for (int d = 0; d < nd; ++d) dec[d] = std::pow(decayRate, d + 1);
+        const bool damp = tone < 100;
+        const double a = damp ? onePole(500.0 * std::pow(40.0, tone / 100.0), fs) : 1;
+        for (int i = 0; i < n; ++i) {
+            const double x = buf[i];
+            double src = x;
+            if (damp) { toneY += a * (x - toneY); src = toneY; }
+            line[linePos] = (float)src;
+            double e = x;
+            for (int d = 0; d < nd && ds > 0; ++d) e += line[(linePos - (size_t)(ds * (d + 1))) & lineMask] * dec[d];
+            linePos = (linePos + 1) & lineMask;
+            const double y = (double)(float)(x * (1 - m) + e * m);   // the slice mode keeps floats here too
+            inBlock[kBlock + fill] = y;
+            buf[i] = (float)(y * (1 - m) + wetBlock[fill] * m);
+            if (++fill == kBlock) { convolveBlock(); fill = 0; }
+        }
+    }
+    void convolveBlock() {
+        const size_t N = 2 * kBlock, bins = kBlock + 1;
+        std::copy(inBlock.begin(), inBlock.end(), fr.begin());
+        std::fill(fi.begin(), fi.end(), 0.0);
+        fftInPlace(fr, fi, false);
+        fdlPos = (fdlPos + parts - 1) % parts;   // newest block's spectrum goes in front
+        std::copy(fr.begin(), fr.begin() + bins, fdlRe.begin() + (size_t)fdlPos * bins);
+        std::copy(fi.begin(), fi.begin() + bins, fdlIm.begin() + (size_t)fdlPos * bins);
+        std::fill(accRe.begin(), accRe.end(), 0.0); std::fill(accIm.begin(), accIm.end(), 0.0);
+        for (int p = 0; p < parts; ++p) {
+            const size_t xo = (size_t)((fdlPos + p) % parts) * bins, ho = (size_t)p * bins;
+            const double* xr = &fdlRe[xo]; const double* xi = &fdlIm[xo];
+            const double* hr = &partRe[ho]; const double* hi = &partIm[ho];
+            for (size_t k = 0; k < bins; ++k) {
+                accRe[k] += xr[k] * hr[k] - xi[k] * hi[k];
+                accIm[k] += xr[k] * hi[k] + xi[k] * hr[k];
+            }
+        }
+        for (size_t k = 0; k < bins; ++k) { fr[k] = accRe[k]; fi[k] = accIm[k]; }
+        for (size_t k = bins; k < N; ++k) { fr[k] = accRe[N - k]; fi[k] = -accIm[N - k]; }   // real signal
+        fftInPlace(fr, fi, true);
+        for (int k = 0; k < kBlock; ++k) wetBlock[k] = fr[kBlock + k];   // overlap-save: the second half
+        std::copy(inBlock.begin() + kBlock, inBlock.end(), inBlock.begin());
+    }
+
     double fs = 48000, mix = 0, size = 100, decay = 100, tone = 100; bool longMode = false;
     std::vector<double> src, out, ir, hr, hi, xr, xi;
     size_t specN = 0;
+    bool streaming = false, idle = true;
+    int parts = 0, fill = 0, fdlPos = 0;
+    std::vector<double> partRe, partIm, fdlRe, fdlIm, accRe, accIm, fr, fi, inBlock, wetBlock;
+    std::vector<float> line; size_t lineMask = 0, linePos = 0; double toneY = 0;
 };
 
 } // namespace mfx

@@ -176,6 +176,64 @@ MoncoFX().then((m) => {
         console.log(`${ok ? 'ok  ' : 'FAIL'} tail samples: reverb ${got} (want ${want}), mix 0 -> ${none}, drive -> ${others}`);
         m._mfx_destroy(h); m._mfx_destroy(d);
     }
+    // Streaming mode (plugins): blocks of any size must give the same result as one call
+    const runStreaming = (id, params, sizes) => {
+        const h = create(id);
+        m._mfx_set_streaming(h, 1);
+        params.forEach((v, i) => m._mfx_set_param(h, i, v));
+        m._mfx_reset(h);
+        m.HEAPF32.set(input, ptr >> 2);
+        for (let pos = 0, k = 0; pos < n; k++) {
+            const len = Math.min(sizes[k % sizes.length], n - pos);
+            m._mfx_process(h, ptr + pos * 4, len);
+            pos += len;
+        }
+        m._mfx_destroy(h);
+        return m.HEAPF32.slice(ptr >> 2, (ptr >> 2) + n);
+    };
+    // Reverb, streaming: the echoes without peak normalisation, the diffuse tail 256 samples late
+    function reverbStreamRef(data, mode, knob, size, decay, tone) {
+        const mw = knob * 0.5 / 100, long = mode === 1;
+        const ds = Math.floor((long ? 0.08 : 0.025) * (size / 100) * sr);
+        const dr = Math.min(0.95, (long ? 0.65 : 0.25) * (decay / 100)), nd = long ? 12 : 3;
+        let src = data;
+        if (tone < 100) { const c = onePole(500 * Math.pow(40, tone / 100), sr); let y = 0; src = data.map(x => (y += c * (x - y))).map(Math.fround); }
+        const e = data.map((x, i) => {
+            let v = x;
+            for (let d = 0; d < nd && ds > 0; d++) { const j = i - ds * (d + 1); if (j >= 0) v += src[j] * Math.pow(dr, d + 1); }
+            return Math.fround(x * (1 - mw) + v * mw);
+        });
+        const h = reverbImpulse(sr);
+        return (i) => {
+            let acc = 0;
+            const t = i - 256;
+            for (let j = 0, top = Math.min(t, h.length - 1); j <= top; j++) acc += e[t - j] * h[j];
+            return e[i] * (1 - mw) + acc * mw;
+        };
+    }
+    for (const params of [[0, 60, 100, 100, 100], [1, 100, 140, 120, 40]]) {
+        const a = runStreaming('kerf.reverb', params, [4096]);
+        const b = runStreaming('kerf.reverb', params, [64, 300, 1, 1023, 128]);
+        const want = reverbStreamRef(inArr, ...params);
+        let err = 0, blk = 0;
+        for (const i of idx) err = Math.max(err, Math.abs(a[i] - Math.fround(want(i))));
+        if (!(err >= 0)) err = Infinity;
+        for (let i = 0; i < n; i++) blk = Math.max(blk, Math.abs(a[i] - b[i]));
+        const ok = err < 1e-5 && blk === 0; if (!ok) fail++;
+        console.log(`${ok ? 'ok  ' : 'FAIL'} kerf.reverb streaming [${params}]: max diff ${err.toExponential(2)}, block sizes ${blk.toExponential(2)}`);
+    }
+    {
+        const a = runStreaming('kerf.comp', [8, 100, 30, 0], [4096]);
+        const b = runStreaming('kerf.comp', [8, 100, 30, 0], [17, 512, 3]);
+        let blk = 0, bad = 0, ms = 0;
+        for (let i = 0; i < n; i++) { blk = Math.max(blk, Math.abs(a[i] - b[i])); if (!Number.isFinite(a[i])) bad++; }
+        let msIn = 0;
+        for (let i = n / 2; i < n; i++) { ms += a[i] * a[i]; msIn += input[i] * input[i]; }
+        // the input fades by 26 dB/s; the running RMS lags it, so the comp lifts it towards 0.3 without reaching it
+        const rms = Math.sqrt(ms / (n / 2)), rmsIn = Math.sqrt(msIn / (n / 2));
+        const ok = blk === 0 && !bad && rms > 1.3 * rmsIn && rms < 0.3; if (!ok) fail++;
+        console.log(`${ok ? 'ok  ' : 'FAIL'} kerf.comp streaming: rms of the 2nd half ${rmsIn.toFixed(3)} -> ${rms.toFixed(3)} (target 0.3), block sizes ${blk.toExponential(2)}`);
+    }
     for (const p of catalog.pedals.filter(p => p.group === 'monco')) {
         const h = create(p.id);
         const { out, ms } = run(h, []);

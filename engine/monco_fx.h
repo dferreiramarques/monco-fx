@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-#define MFX_API_VERSION 2
+#define MFX_API_VERSION 3
 
 typedef struct mfx_pedal mfx_pedal;
 
@@ -50,6 +50,12 @@ void mfx_process(mfx_pedal* p, float* buf, int frames);
 /* Samples to append before this pedal so its tail fits (0 = none), for the current parameters
  * and sample rate. Added in API 2. */
 int mfx_tail_samples(const mfx_pedal* p);
+/* Streaming mode (1) for live signals in blocks of any size, as in a plugin; 0 (the default) is the
+ * slice mode above. Offline pedals get a running version (Comp: running RMS; Reverb: delay lines and
+ * a partitioned convolution, the diffuse tail 256 samples later, no peak normalisation); the others
+ * are the same in both modes. Tails then come out of later mfx_process() calls by themselves.
+ * May allocate: call it outside the audio thread. Added in API 3. */
+void mfx_set_streaming(mfx_pedal* p, int on);
 
 #ifdef __cplusplus
 }

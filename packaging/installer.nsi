@@ -60,6 +60,9 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   SectionEnd
 !macroend
 
+SectionGroup /e "Pedalboard - every pedal on one board" grp_board
+  !insertmacro PLUGIN_FORMATS "Pedalboard"
+SectionGroupEnd
 SectionGroup /e "Kappa Hybrid 60 - guitar preamp" grp_kappa
   !insertmacro PLUGIN_FORMATS "KappaHybrid60"
 SectionGroupEnd
@@ -105,6 +108,7 @@ FunctionEnd
 
 Section "Uninstall"
   SetRegView 64
+  !insertmacro UNINSTALL_PLUGIN "Pedalboard"
   !insertmacro UNINSTALL_PLUGIN "KappaHybrid60"
   !insertmacro UNINSTALL_PLUGIN "ValveChannel"
   !insertmacro UNINSTALL_PLUGIN "GreenRinger"

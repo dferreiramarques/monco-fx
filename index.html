@@ -196,7 +196,21 @@
 // ---- Add a plugin here and it appears in the catalogue -------------------------------------
 const PLUGINS = [
   {
-    id: 'kappa-hybrid-60', file: 'KappaHybrid60', name: 'Kappa Hybrid 60', version: '0.1', badge: 'New',
+    id: 'pedalboard', file: 'Pedalboard', name: 'Pedalboard', version: '0.1', badge: 'New',
+    kind: 'Every pedal on one board \u00b7 Kerf\u2019s rack as a plugin',
+    tags: ['Stereo', 'Own UI', 'VST3 \u00b7 CLAP \u00b7 VST2'],
+    desc: 'The pedalboard from Kerf, in your DAW: the four Kerf effects and every monco model in one plugin, chained in the order you choose. It runs on the same monco-fx engine as Kerf.',
+    features: [
+      'Kerf Comp, Drive, Bits and Reverb, plus Green Ringer, Valve Channel and Kappa Hybrid 60',
+      'Drag a pedal by its name to change the order; \u00d7 takes it off the board and keeps its settings, Add puts it back',
+      'A footswitch per pedal, two main knobs on each, and \u22ef for every control',
+      'Kerf Comp and Reverb run in real time: a running RMS, and a 2 s diffuse tail by partitioned convolution',
+      'The order is saved with your session; every parameter can be automated',
+    ],
+    params: [['Bypass','The whole board'],['<Pedal> On','Footswitch of each pedal'],['<Pedal> <control>','Every control of every pedal, fixed indices']],
+  },
+  {
+    id: 'kappa-hybrid-60', file: 'KappaHybrid60', name: 'Kappa Hybrid 60', version: '0.1',
     kind: 'Guitar preamp · after the Vexel Kappa Hybrid 60',
     image: 'docs/img/kappa-hybrid-60.png', imageAlt: 'Kappa Hybrid 60 front panel with cream and green print and a magic-eye meter.',
     tags: ['Stereo', 'Own UI', 'VST3 · CLAP · VST2'],
@@ -243,7 +257,6 @@ const PLUGINS = [
 ];
 
 const NEXT = [
-  { title: 'Pedalboard', text: 'All the models in one plugin and a standalone app: add, switch and reorder pedals.' },
   { title: 'In Kerf', text: 'The same effects inside the Kerf sampler, on the master and per slice, in the browser and on desktop.' },
   { title: 'Bluetooth footswitch', text: 'An ESP32 BLE-MIDI controller to switch pedals on and off, in Kerf and in the pedalboard.' },
 ];

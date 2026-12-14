@@ -1,7 +1,7 @@
 # monco-fx
 
 Modelos de pedais e outro hardware de áudio em plugin (VST3 / CLAP / VST2), feitos com [DPF](https://github.com/DISTRHO/DPF).
-Objetivo: juntar os pedais numa pedalboard VST.
+Todos os pedais juntam-se no plugin **Pedalboard**, a mesma cadeia do rack do [Kerf](https://kerf.monco.io).
 
 Página do produto: `index.html` na raiz (GitHub Pages). O catálogo de plugins e o roadmap estão em duas listas no topo do script (`PLUGINS` e `NEXT`); as imagens vivem em `docs/img/`.
 
@@ -9,6 +9,7 @@ Página do produto: `index.html` na raiz (GitHub Pages). O catálogo de plugins 
 
 | Pedal | Estado | Notas |
 |---|---|---|
+| Pedalboard | v0.1 | todos os pedais do motor numa pedalboard, como no Kerf: Kerf Comp, Drive, Bits e Reverb, Green Ringer, Valve Channel e Kappa Hybrid 60. Arrastar um pedal pelo nome muda a ordem, × tira-o da pedalboard (fica com os valores), o quadro Add volta a pô-lo no fim; footswitch por pedal e Bypass geral. A ordem é o estado `chain` (ids separados por vírgulas, como nos projetos do Kerf); os parâmetros têm índices fixos (16 por pedal), por isso a automação não se perde quando o motor ganha pedais ou parâmetros. UI NanoVG |
 | Green Ringer (Dan Armstrong) | v0.2 | octave-up, modelo de circuito; parâmetros Drive, Level, Mix, Balance, Diode (Si/Ge), Wear; sem UI |
 | Kappa Hybrid 60 | v0.1 | pré de guitarra do Vexel Kappa Hybrid 60 (tese de mestrado de David Ferreira Marques): entrada Hi-Z/linha, 2x 12AU7, overdrive 12AX7, EQ ativa 4 bandas, filtro high/low cut, compressão natural das válvulas (deriva do cátodo + bloqueio de grelha), simulação Fane Medusa 100 em caixa fechada com SM57 (FIR a partir do datasheet), olho mágico como VU; UI NanoVG |
 | Valve Channel | v0.1 | pré de válvulas (esquema DMP-1g: EF86 → 13D9 → 5814A) + EQ de consola; Gain Mic/Line, Mic Z, Pad, High/Mid/Low/HPF, EQ, Phase, fader, Output, Power; UI NanoVG |
@@ -29,6 +30,12 @@ WebAssembly.
 | `monco.greenringer` | Green Ringer | o DSP do plugin |
 | `monco.valvechannel` | Valve Channel | o DSP do plugin (o Power fica escondido: o rack liga e desliga) |
 | `monco.kappa60` | Kappa Hybrid 60 | o DSP do plugin (Power e medidor escondidos) |
+
+Num plugin, o motor corre em modo *streaming* (`mfx_set_streaming`, API 3): os pedais *offline* passam a
+aceitar blocos de qualquer tamanho. O Comp segue um RMS corrido (300 ms, ganho até +18 dB) em vez do RMS
+da slice; o Reverb faz os ecos com linhas de atraso e a cauda difusa por convolução particionada (blocos
+de 256, por isso a cauda chega 256 amostras depois) e não normaliza ao pico. O teste compara o Reverb em
+streaming com a convolução direta e confirma que o tamanho dos blocos não muda o resultado.
 
 Os quatro pedais `kerf.*` são o porte exato dos efeitos que o Kerf tinha em JavaScript (o teste compara-os
 amostra a amostra com o código original).

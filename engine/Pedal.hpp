@@ -43,7 +43,17 @@ public:
     // How many samples the pedal keeps sounding after its input ends (a reverb's tail), with the
     // current parameters. The host appends that many zeros to the buffer before this pedal.
     virtual int tailSamples() const { return 0; }
+    // Streaming (real-time) mode, for hosts that feed a live signal in blocks of any size (a plugin).
+    // Pedals that are "offline" switch to a running version: Comp follows a running RMS instead of
+    // the slice's, Reverb runs its echoes through delay lines and its tail through a partitioned
+    // convolution. Other pedals already stream and ignore it. Call it outside the audio thread
+    // (it may allocate), before process().
+    virtual void setStreaming(bool) {}
 };
+
+// The registry, for C++ hosts that link the engine (the Pedalboard plugin): catalogue order.
+int registryCount();
+const PedalInfo* registryInfo(int index);
 
 inline float clampParam(const ParamInfo& p, float v) {
     if (!(v == v)) return p.def;   // NaN

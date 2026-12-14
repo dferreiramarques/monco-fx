@@ -7,7 +7,7 @@
 set -e
 MODE="${1:?out|in}"; DIR="${2:?dir}"
 cd "$(dirname "$0")/.."
-PLUGINS="KappaHybrid60 ValveChannel GreenRinger"
+PLUGINS="Pedalboard KappaHybrid60 ValveChannel GreenRinger"
 for p in $PLUGINS; do
   vst3="bin/$p.vst3/Contents/x86_64-win/$p.vst3"
   clap="bin/$p.clap"

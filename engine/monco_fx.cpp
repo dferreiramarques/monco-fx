@@ -8,7 +8,7 @@
 #include <cstring>
 #include <string>
 
-#define MFX_ENGINE_VERSION "0.2.0"
+#define MFX_ENGINE_VERSION "0.3.0"
 
 using namespace mfx;
 
@@ -87,6 +87,9 @@ std::string buildCatalog() {
 
 } // namespace
 
+int mfx::registryCount() { return kRegistryCount; }
+const PedalInfo* mfx::registryInfo(int index) { return index >= 0 && index < kRegistryCount ? kRegistry[index].info : nullptr; }
+
 struct mfx_pedal {
     Pedal* dsp;
     float values[64];
@@ -147,5 +150,7 @@ void mfx_process(mfx_pedal* p, float* buf, int frames) {
 }
 
 int mfx_tail_samples(const mfx_pedal* p) { return p ? p->dsp->tailSamples() : 0; }
+
+void mfx_set_streaming(mfx_pedal* p, int on) { if (p) { p->dsp->setStreaming(on != 0); p->dsp->reset(); } }
 
 } // extern "C"
