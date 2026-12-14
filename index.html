@@ -72,6 +72,7 @@
   .plugin.flip .media { order:2; }
   .plugin .media img { border-radius:12px; border:1px solid var(--stroke); box-shadow:var(--shadow); }
   .plugin .media.tall img { max-height:520px; width:auto; margin:0 auto; }
+  .plugin .media.small img { width:auto; max-width:100%; margin:0 auto; }   /* shown at its own size, not stretched */
   .plugin .kind { color:var(--fg3); font-size:15px; margin-top:4px; }
   .plugin p.desc { color:var(--fg2); margin-top:14px; }
   .tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:16px; }
@@ -138,7 +139,7 @@
       <a class="btn ghost" href="https://github.com/dferreiramarques/monco-fx">View the source</a>
       <span class="meta" id="hero-meta"></span>
     </div>
-    <img class="hero-shot" src="docs/img/kappa-hybrid-60.png" width="1160" height="440" alt="The Kappa Hybrid 60 plugin: a cream amp front panel with green print, aluminium knobs, toggle switches and a glowing green magic-eye level meter.">
+    <img class="hero-shot" src="docs/img/pedalboard.png" width="1180" height="420" alt="The Pedalboard plugin: seven pedals in a row on a dark board (Comp, Drive, Bits, Ringer, Valve Channel, Kappa 60 and Reverb), each with a red LED, two knobs and a footswitch.">
     <div class="facts" id="facts"></div>
   </div>
 </section>
@@ -198,6 +199,7 @@ const PLUGINS = [
   {
     id: 'pedalboard', file: 'Pedalboard', name: 'Pedalboard', version: '0.1', badge: 'New',
     kind: 'Every pedal on one board \u00b7 Kerf\u2019s rack as a plugin',
+    image: 'docs/img/pedalboard.png', imageAlt: 'The Pedalboard plugin: seven pedals in a row, each with an LED, two knobs and a footswitch, and a Bypass button.',
     tags: ['Stereo', 'Own UI', 'VST3 \u00b7 CLAP \u00b7 VST2'],
     desc: 'The pedalboard from Kerf, in your DAW: the four Kerf effects and every monco model in one plugin, chained in the order you choose. It runs on the same monco-fx engine as Kerf.',
     features: [
@@ -263,6 +265,8 @@ PLUGINS.push(...[
   ['kerf-reverb', 'KerfReverb', 'Kerf Reverb', 'Reverb', 'Room (short) or hall (long) reflections followed by a 2 s diffuse tail.', [['Mode','Short / Long'],['Mix','Dry/wet'],['Size','Spacing of the echoes'],['Decay','How slowly they fade'],['Tone','Damping of the echoes']]],
 ].map(([id, file, name, kind, desc, params]) => ({
   id, file, name, version: '0.1', badge: 'New', kind: kind + ' \u00b7 from Kerf',
+  image: `docs/img/${id}.png`, small: true,
+  imageAlt: `The ${name} plugin: one pedal with its controls (${params.map(p => p[0]).join(', ')}), an LED and a footswitch.`,
   tags: ['Stereo', 'Own UI', 'VST3 \u00b7 CLAP \u00b7 VST2'], desc,
   features: ['The same DSP as in Kerf and the Pedalboard (the monco-fx engine)', 'Every control on the pedal; the footswitch is bypass'],
   params,
@@ -294,7 +298,7 @@ const DL = 'https://github.com/dferreiramarques/monco-fx/releases/latest/downloa
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('catalog').innerHTML = PLUGINS.map((p, i) => `
   <article class="plugin${i % 2 ? ' flip' : ''}" id="${p.id}">
-    <div class="media${p.tall ? ' tall' : ''}">
+    <div class="media${p.tall ? ' tall' : ''}${p.small ? ' small' : ''}">
       ${p.image ? `<img src="${p.image}" alt="${esc(p.imageAlt)}">` : ''}
       ${p.chart && p.image ? CHARTS[p.chart]() : ''}
       ${p.chart && !p.image ? CHARTS[p.chart]() : ''}
