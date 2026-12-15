@@ -1,6 +1,6 @@
 // Pedalboard UI: Kerf's rack. The pedals stand in the order the sound goes through them; drag one by
-// its name to move it, × takes it off the board (it keeps its settings), the Add tile puts it back at
-// the end, ⋯ opens every control, the footswitch turns a pedal on and off.
+// its name to move it, × takes it off the board (it keeps its settings), the + tile after the last pedal
+// (always there) lists the pedals that are off and puts one back at the end, ⋯ opens every control, the footswitch turns a pedal on and off.
 #include "DistrhoUI.hpp"
 #include "PedalboardShared.hpp"
 #include "../common/PedalLook.hpp"
@@ -23,7 +23,7 @@ static const struct { const char* pedal; const char* a; const char* b; } kMain[]
     { "monco.valvechannel", "gain", "fader" }, { "monco.kappa60", "gain", "volume" },
 };
 
-enum Action { aNone, aKnob, aButton, aOn, aRemove, aMore, aHandle, aAdd, aBypass, aClose, aBackdrop };
+enum Action { aNone, aKnob, aButton, aOn, aRemove, aMore, aHandle, aAdd, aBypass, aClose, aBackdrop, aPlus };
 struct Hot { Action act; int pedal, param; float x, y, w, h; };   // param: DPF index; box x,y,w,h
 
 class PedalboardUI : public UI {
@@ -61,6 +61,7 @@ protected:
         drawHeader();
         drawRack();
         if (editor >= 0) drawEditor(editor);
+        else if (addMenu) drawAddMenu();
         else if (knobDrag >= 0) drawBubble();
     }
 
@@ -92,9 +93,10 @@ protected:
         case aOn: setParam(pb::onIndex(h->pedal), vals[pb::onIndex(h->pedal)] > 0.5f ? 0.f : 1.f, true); break;
         case aBypass: setParam(pb::kBypass, vals[pb::kBypass] > 0.5f ? 0.f : 1.f, true); break;
         case aRemove: chain.remove(h->pedal); sendChain(); break;
-        case aAdd: chain.add(h->pedal); sendChain(); break;
+        case aAdd: chain.add(h->pedal); addMenu = false; sendChain(); break;
+        case aPlus: addMenu = true; repaint(); break;
         case aMore: editor = h->pedal; repaint(); break;
-        case aClose: case aBackdrop: editor = -1; repaint(); break;
+        case aClose: case aBackdrop: editor = -1; addMenu = false; repaint(); break;
         case aHandle:
             pedalDrag = h->pedal; dragMoved = false; dragStartX = mx;
             grab = mx - (RX + chain.indexOf(h->pedal) * (PW + GAP)); dragX = mx - grab;
@@ -141,6 +143,8 @@ private:
     pb::Chain chain;
     Hot hots[160]; int nHot = 0;
     int editor = -1;
+    bool addMenu = false;   // the list the + tile opens
+    float plusX = 0;        // where the + tile is, for the list
     int knobDrag = -1, lastKnob = -1; uint lastTime = 0; float dragY = 0, dragV = 0;
     int pedalDrag = -1; bool dragMoved = false; float dragStartX = 0, dragX = 0, grab = 0;
 
@@ -229,26 +233,63 @@ private:
             if (p == pedalDrag && dragMoved) continue;   // drawn last, under the pointer
             drawPedal(p, RX + k * (PW + GAP), RY, true);
         }
-        // the Add tile: the pedals that are off the board
-        int out[pb::kMaxPedals], nOut = 0;
-        for (int p = 0; p < nPedals; ++p) if (!chain.has(p)) out[nOut++] = p;
-        if (nOut > 0) {
-            const float x = RX + c.n * (PW + GAP), y = RY;
-            beginPath(); roundedRect(x, y, ADDW, PH, 10);
-            fillColor(rgba(255, 255, 255, 10)); fill();
-            strokeColor(rgba(255, 255, 255, 60)); strokeWidth(1.2f); stroke();
-            label(x + ADDW / 2, y + 22, "Add", 14, rgba(220, 220, 226));
-            for (int i = 0; i < nOut; ++i) {
-                const float iy = y + 44 + i * 30;
-                beginPath(); roundedRect(x + 8, iy, ADDW - 16, 24, 5); fillColor(rgba(255, 255, 255, 22)); fill();
-                char b[64]; std::snprintf(b, sizeof b, "+ %s", mfx::registryInfo(out[i])->fullName);
-                label(x + 16, iy + 12, b, 11.5f, rgba(230, 230, 236), ALIGN_LEFT | ALIGN_MIDDLE);
-                addHot(aAdd, out[i], -1, x + 8, iy, ADDW - 16, 24);
-            }
-        } else if (c.n == 0) {
-            label(W / 2, RY + PH / 2, "No pedals on the board", 14, rgba(150, 150, 160));
+        // the + tile, always after the last pedal: opens the list of pedals that are off the board
+        const int nOut = outPedals(nullptr);
+        const float x = RX + c.n * (PW + GAP), y = RY;
+        plusX = x;
+        const bool can = nOut > 0;
+        beginPath(); roundedRect(x, y, ADDW, PH, 10);
+        fillColor(rgba(255, 255, 255, addMenu ? 22 : 10)); fill();
+        strokeColor(rgba(255, 255, 255, can ? 60 : 28)); strokeWidth(1.2f); stroke();
+        const float cx = x + ADDW / 2, cy = y + PH / 2 - 14;
+        beginPath(); circle(cx, cy, 26);
+        fillColor(rgba(255, 255, 255, can ? 26 : 8)); fill();
+        strokeColor(rgba(255, 255, 255, can ? 110 : 40)); strokeWidth(1.5f); stroke();
+        beginPath(); moveTo(cx - 11, cy); lineTo(cx + 11, cy); moveTo(cx, cy - 11); lineTo(cx, cy + 11);
+        strokeColor(rgba(240, 240, 244, can ? 255 : 70)); strokeWidth(2.5f); stroke();
+        if (can) {
+            label(cx, cy + 46, "Add a pedal", 12, rgba(220, 220, 226));
+            addHot(aPlus, -1, -1, x, y, ADDW, PH);
+        } else {
+            label(cx, cy + 46, "Every pedal is", 11, rgba(140, 140, 150));
+            label(cx, cy + 61, "on the board", 11, rgba(140, 140, 150));
         }
         if (pedalDrag >= 0 && dragMoved) drawPedal(pedalDrag, dragX, RY - 6, false);
+    }
+
+    // the pedals that are off the board, in the registry's order; returns how many
+    int outPedals(int* out) const {
+        int n = 0;
+        for (int p = 0; p < nPedals; ++p) if (!chain.has(p)) { if (out) out[n] = p; ++n; }
+        return n;
+    }
+
+    // the list the + tile opens: one row per pedal that is off, with its colour
+    void drawAddMenu() {
+        int out[pb::kMaxPedals];
+        const int n = outPedals(out);
+        if (n == 0) { addMenu = false; return; }
+        nHot = 0;   // only the list answers while it is open
+        addHot(aBackdrop, -1, -1, 0, 0, W, H);
+        const float rowH = 30, mw = 200, mh = 40 + n * rowH + 8;
+        float mx = plusX + ADDW / 2 - mw / 2;
+        if (mx + mw > W - 16) mx = W - 16 - mw;
+        if (mx < 16) mx = 16;
+        const float my = RY + 10;
+        beginPath(); roundedRect(mx, my, mw, mh, 10);
+        fillColor(rgba(30, 30, 34, 245)); fill();
+        strokeColor(rgba(255, 255, 255, 50)); strokeWidth(1); stroke();
+        addHot(aNone, -1, -1, mx, my, mw, mh);
+        label(mx + 14, my + 20, "Add to the board", 12, rgba(150, 150, 160), ALIGN_LEFT | ALIGN_MIDDLE);
+        for (int i = 0; i < n; ++i) {
+            const mfx::PedalInfo* info = mfx::registryInfo(out[i]);
+            const float ry = my + 34 + i * rowH;
+            beginPath(); roundedRect(mx + 6, ry, mw - 12, rowH - 4, 6); fillColor(rgba(255, 255, 255, 14)); fill();
+            beginPath(); roundedRect(mx + 14, ry + 6, 14, 14, 3); fillColor(look::pedalColor(info->color)); fill();
+            label(mx + 38, ry + 13, info->fullName, 12.5f, rgba(236, 236, 240), ALIGN_LEFT | ALIGN_MIDDLE);
+            label(mx + mw - 18, ry + 13, "+", 15, rgba(200, 200, 208));
+            addHot(aAdd, out[i], -1, mx + 6, ry, mw - 12, rowH - 4);
+        }
     }
 
     void drawPedal(int p, float x, float y, bool hot) {
