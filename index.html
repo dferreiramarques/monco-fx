@@ -204,7 +204,7 @@ const PLUGINS = [
     desc: 'The pedalboard from Kerf, in your DAW: the four Kerf effects and every monco model in one plugin, chained in the order you choose. It runs on the same monco-fx engine as Kerf.',
     features: [
       'Kerf Comp, Drive, Bits and Reverb, plus Green Ringer, Valve Channel and Kappa Hybrid 60',
-      'Drag a pedal by its name to change the order; \u00d7 takes it off the board and keeps its settings, Add puts it back',
+      'Drag a pedal by its name to change the order; \u00d7 takes it off the board and keeps its settings, the + after the last pedal puts it back',
       'A footswitch per pedal, two main knobs on each, and \u22ef for every control',
       'Kerf Comp and Reverb run in real time: a running RMS, and a 2 s diffuse tail by partitioned convolution',
       'The order is saved with your session; every parameter can be automated',
@@ -245,6 +245,7 @@ const PLUGINS = [
   {
     id: 'green-ringer', file: 'GreenRinger', name: 'Green Ringer', version: '0.2',
     kind: 'Octave-up fuzz \u00b7 after the Dan Armstrong Green Ringer',
+    image: 'docs/img/green-ringer.png', small: true, imageAlt: 'The Ringer pedal as it looks on the Pedalboard: a green pedal with Drive and Level knobs, an LED and a footswitch.',
     tags: ['Mono', 'Host UI', 'VST3 \u00b7 CLAP \u00b7 VST2'],
     desc: 'The classic ring-modulator-flavoured octave up: a phase splitter feeds two diodes that rectify the signal, so the output sits an octave above what you play. Best on single notes above the 7th fret.',
     features: [
@@ -252,6 +253,7 @@ const PLUGINS = [
       'Silicon or germanium diodes',
       'Wear: component tolerances, battery sag, bias drift and 50 Hz ripple for a less clinical unit',
       'Balance lets some fundamental through, like a mismatched real pedal',
+      'On its own it uses your DAW\u2019s generic controls; on the Pedalboard it is the green Ringer pedal',
     ],
     params: [['Drive','\u221224\u2026+24 dB input gain'],['Level','Output'],['Mix','Dry/wet'],['Balance','Phase-splitter mismatch'],['Diode','Silicon / Germanium'],['Wear','0\u2013100 % electronic \u201closs\u201d']],
     chart: 'octave',
