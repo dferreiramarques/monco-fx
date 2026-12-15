@@ -57,7 +57,7 @@ footswitches, e `ctl/` é a app do telemóvel que fala com ele por Bluetooth.
 
 - **NAV** (GPIO 4 → GND): carregar = pedal seguinte (para a direita), segurar 0,6 s = pedal anterior
 - **ON** (GPIO 5 → GND): liga e desliga o pedal selecionado
-- **Telemóvel** (Chrome para Android): abre <https://dferreiramarques.github.io/monco-fx/ctl/>, toca em
+- **Telemóvel** (Chrome para Android): abre <https://fx.monco.io/ctl/>, toca em
   *Ligar por Bluetooth* e escolhe `monco-ctl`; o menu do Chrome instala-a no ecrã inicial como app, e
   depois funciona sem internet. Mostra o pedal selecionado aberto com todos os controlos, com o aspeto da
   Pedalboard, e uma tira dos pedais à esquerda e à direita: desliza ou toca na tira para mudar de pedal,

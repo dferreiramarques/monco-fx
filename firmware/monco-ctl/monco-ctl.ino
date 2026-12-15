@@ -3,7 +3,7 @@
 //
 //   Button NAV (GPIO 4 to GND): press = next pedal (right), hold 0.6 s = previous pedal (left)
 //   Button ON  (GPIO 5 to GND): turns the selected pedal on and off
-//   Phone: the monco ctl web app (https://dferreiramarques.github.io/monco-fx/ctl/, Chrome on Android)
+//   Phone: the monco ctl web app (https://fx.monco.io/ctl/, Chrome on Android)
 //          connects over Bluetooth LE and shows the selected pedal with all its controls. Wi-Fi stays free.
 //   RGB LED (if the board has one): green = selected pedal on, red = off, blue blink = no plugin.
 //
