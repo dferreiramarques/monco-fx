@@ -2,6 +2,7 @@
 // Each pedal runs twice (left and right) in the engine's streaming mode.
 #include "DistrhoPlugin.hpp"
 #include "PedalboardShared.hpp"
+#include "Controller.hpp"
 #include "../../engine/monco_fx.h"
 #include <atomic>
 #include <cstring>
@@ -30,8 +31,11 @@ public:
         }
         const uint64_t code = pb::encodeChain(pb::parseChain(pb::kDefaultChain));
         chainCode = code; activeCode = code; active = pb::decodeChain(code);
+        controller = new pb::Controller(vals, &chainCode);
+        controller->start();
     }
     ~PedalboardPlugin() override {
+        delete controller;   // stops its thread before the values go
         for (int p = 0; p < nPedals; ++p) for (int c = 0; c < 2; ++c) mfx_destroy(inst[p][c]);
         delete[] vals;
     }
@@ -136,6 +140,12 @@ protected:
             for (int k = 0; k < next.n; ++k) if (!active.has(next.order[k])) pendingReset[(int)next.order[k]] = true;
             active = next; activeCode = code;
         }
+        // what the footswitch controller asked for: apply it and tell the host
+        pb::Controller::Cmd cmd;
+        while (controller->pop(cmd)) {
+            setParameterValue((uint32_t)cmd.index, cmd.value);
+            requestParameterValueChange((uint32_t)cmd.index, cmd.value);
+        }
         for (int c = 0; c < 2; ++c) if (out[c] != in[c]) std::memcpy(out[c], in[c], sizeof(float) * n);
         if (!bypass) {
             for (int k = 0; k < active.n; ++k) {
@@ -160,6 +170,7 @@ private:
     std::atomic<uint64_t> chainCode { 0 };
     uint64_t activeCode = 0;
     pb::Chain active;
+    pb::Controller* controller = nullptr;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PedalboardPlugin)
 };
 

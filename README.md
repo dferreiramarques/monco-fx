@@ -50,6 +50,47 @@ Para atualizar o Kerf, copia `bin/wasm/monco-fx.js` para `kerf/vendor/monco-fx.j
 Para juntar um pedal novo: descreve os parâmetros (`ParamInfo`), implementa `mfx::Pedal` e acrescenta-o a
 `kRegistry` em `engine/monco_fx.cpp`.
 
+## Controlador de pé (ESP32-C3 / S3)
+
+`firmware/monco-ctl/` é o firmware de um controlador para a Pedalboard: um ESP32-C3 ou S3 (qualquer ESP32 com USB nativo e Bluetooth LE) com dois
+footswitches, e `ctl/` é a app do telemóvel que fala com ele por Bluetooth.
+
+- **NAV** (GPIO 4 → GND): carregar = pedal seguinte (para a direita), segurar 0,6 s = pedal anterior
+- **ON** (GPIO 5 → GND): liga e desliga o pedal selecionado
+- **Telemóvel** (Chrome para Android): abre <https://dferreiramarques.github.io/monco-fx/ctl/>, toca em
+  *Ligar por Bluetooth* e escolhe `monco-ctl`; o menu do Chrome instala-a no ecrã inicial como app, e
+  depois funciona sem internet. Mostra o pedal selecionado aberto com todos os controlos, com o aspeto da
+  Pedalboard, e uma tira dos pedais à esquerda e à direita: desliza ou toca na tira para mudar de pedal,
+  arrasta um knob para cima ou para baixo (dois toques voltam ao valor de origem), o footswitch liga e
+  desliga, e o Bypass é o da pedalboard toda. O Wi-Fi do telemóvel fica livre. O Safari não tem Web
+  Bluetooth, por isso no iPhone não funciona.
+- **LED RGB** da placa: verde = pedal selecionado ligado, vermelho = desligado, azul a piscar = sem plugin
+
+O plugin encontra o controlador sozinho pela porta USB nativa do ESP32 (num S3 com duas portas, a marcada **USB**, não a UART): uma
+thread procura portas USB CDC, diz `hello` e espera `monco-ctl 1`. Funciona em qualquer DAW, sem MIDI, e
+o controlador sabe sempre a ordem da pedalboard e os valores. As mudanças vindas do controlador entram no
+`run()` e o plugin pede ao host para as registar (`requestParameterValueChange`); em VST3 o DAW e a UI
+acompanham-nas, em CLAP o som muda mas o host pode não mostrar o valor novo. Só uma instância da
+Pedalboard usa o controlador de cada vez.
+
+Entre o controlador e o telemóvel vai o Nordic UART Service (BLE), com as mesmas linhas: a app diz `sync`
+e recebe a pedalboard inteira (catálogo, cadeia, seleção, on/off e valores), depois cada mudança; o que
+ela pede (`next`, `prev`, `sel`, `on`, `set`, `bypass`) segue para o plugin. O ESP manda as notificações
+aos poucos (`BLE_CHUNK` e `BLE_PACE_MS` em `config.h`), porque o stack BLE perde as que não cabem. O plugin abre a porta com DTR e RTS em baixo: no USB do
+ESP32 são as linhas de boot e reset, e DTR em cima num reset arranca o chip em modo de gravação. O protocolo (linhas de texto) está em
+`plugins/Pedalboard/Controller.hpp`.
+
+```sh
+arduino-cli core install esp32:esp32
+arduino-cli compile -b esp32:esp32:esp32c3:CDCOnBoot=cdc firmware/monco-ctl   # esp32s3 para um S3
+arduino-cli upload  -b esp32:esp32:esp32c3:CDCOnBoot=cdc -p COM5 firmware/monco-ctl
+```
+
+Se depois de gravar ficar calado, ainda está no bootloader: carrega em RST. `tools/controller-test.cpp`
+liga-se ao controlador com o código do plugin, sem DAW, e mostra o que os botões e o telemóvel pedem.
+Para mexer na app sem o controlador, sirva `ctl/` em `localhost` (o Web Bluetooth só funciona em HTTPS ou
+`localhost`).
+
 ## Instalar (Windows)
 
 Na [última release](https://github.com/dferreiramarques/monco-fx/releases/latest):

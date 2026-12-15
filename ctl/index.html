@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#161619">
+<meta name="description" content="monco ctl: the monco-fx Pedalboard on your phone, over Bluetooth, through the monco-ctl footswitch controller.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>monco ctl</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #161619; overflow: hidden; overscroll-behavior: none; }
+  body { font-family: "DejaVu Sans", Verdana, system-ui, sans-serif; color: #ececf0; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  #connect { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; background: rgba(10,10,12,.72); }
+  #connect.show { display: flex; }
+  .panel { width: 100%; max-width: 340px; background: #1e1e22; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 22px 20px; text-align: center; }
+  .panel h2 { margin: 0 0 8px; font-size: 19px; font-weight: 600; }
+  .panel p { margin: 0 0 18px; font-size: 13px; line-height: 1.45; color: #a0a0aa; }
+  .panel button { width: 100%; border: 0; border-radius: 8px; padding: 14px; font: inherit; font-size: 15px; font-weight: 600; color: #161619; background: #f59e0b; }
+  .panel button:disabled { opacity: .5; }
+  .panel .small { margin: 14px 0 0; font-size: 11.5px; }
+  .panel a { color: #a0a0aa; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="connect"><div class="panel">
+  <h2 id="ctitle">Ligar ao controlador</h2>
+  <p id="ctext">Liga o monco-ctl ao computador por USB e abre a Pedalboard no DAW. Depois escolhe <b>monco-ctl</b> na lista de Bluetooth.</p>
+  <button id="cbtn" type="button">Ligar por Bluetooth</button>
+  <p class="small" id="cnote">O Wi-Fi do telemóvel fica livre. · <a href="../privacy.html">Privacidade</a></p>
+</div></div>
+<script>
+'use strict';
+// ---------------------------------------------------------------------------------------------------
+// monco ctl: talks to the monco-ctl controller (ESP32) over Bluetooth LE, the Nordic UART Service,
+// with the lines of plugins/Pedalboard/Controller.hpp. The look is the Pedalboard plugin's
+// (plugins/common/PedalLook.hpp): the selected pedal open with every control, its neighbours on the sides.
+// ---------------------------------------------------------------------------------------------------
+const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // phone -> controller
+const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // controller -> phone
+
+// ---- the board ----
+let cat = null, chain = [], sel = -1, on = [], vals = [], bypass = false, link = false;
+let ble = 'off';            // off | connecting | on
+let device = null, rxc = null;
+
+// ---- Bluetooth ----
+const enc = new TextEncoder();
+let dec = new TextDecoder(), inbuf = '';
+const queue = [], sets = new Map();
+let busy = false;
+
+function send(line) { queue.push(line); pump(); }
+function sendSet(p, i, v) { sets.set(p + ' ' + i, v); pump(); }   // only the latest value per control
+async function pump() {
+  if (busy || !rxc) return;
+  busy = true;
+  try {
+    while (queue.length || sets.size) {
+      let line;
+      if (queue.length) line = queue.shift();
+      else { const [k, v] = sets.entries().next().value; sets.delete(k); line = 'set ' + k + ' ' + (+v).toFixed(4); }
+      await rxc.writeValueWithoutResponse(enc.encode(line + '\n'));
+    }
+  } catch (e) { /* disconnected: the reconnect takes over */ }
+  busy = false;
+}
+
+async function connect(dev) {
+  if (ble !== 'off' && device === dev) return;
+  device = dev;
+  if (!dev._monco) { dev._monco = true; dev.addEventListener('gattserverdisconnected', lost); }
+  ble = 'connecting'; ui();
+  try {
+    const srv = await dev.gatt.connect();
+    const svc = await srv.getPrimaryService(NUS);
+    rxc = await svc.getCharacteristic(NUS_RX);
+    const txc = await svc.getCharacteristic(NUS_TX);
+    dec = new TextDecoder(); inbuf = '';
+    txc.addEventListener('characteristicvaluechanged', e => feed(e.target.value));
+    await txc.startNotifications();
+    ble = 'on'; ui();
+    send('sync');
+    keepAwake();
+  } catch (e) {
+    rxc = null; ble = 'off'; ui();
+    setTimeout(() => { if (ble === 'off' && device === dev && !document.hidden) connect(dev); }, 1500);
+  }
+}
+function lost() {
+  rxc = null; ble = 'off'; link = false; ui();
+  setTimeout(() => { if (ble === 'off' && device) connect(device); }, 800);
+}
+async function pick() {
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }, { namePrefix: 'monco' }], optionalServices: [NUS] });
+    connect(dev);
+  } catch (e) { /* the list was closed */ }
+}
+// a controller chosen before reconnects by itself (where the browser allows it)
+async function reconnectKnown() {
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+  try {
+    const known = await navigator.bluetooth.getDevices();
+    const dev = known.find(d => (d.name || '').startsWith('monco'));
+    if (dev) connect(dev);
+  } catch (e) {}
+}
+let wake = null;
+async function keepAwake() {
+  try { if (navigator.wakeLock && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => wake = null); } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (ble === 'on') keepAwake();
+  else if (device) connect(device);
+});
+
+// ---- lines from the controller ----
+function feed(dv) {
+  inbuf += dec.decode(dv, { stream: true });
+  let k;
+  while ((k = inbuf.indexOf('\n')) >= 0) { line(inbuf.slice(0, k)); inbuf = inbuf.slice(k + 1); }
+  dirty();
+}
+function line(l) {
+  const sp = l.indexOf(' '), cmd = sp < 0 ? l : l.slice(0, sp), rest = sp < 0 ? '' : l.slice(sp + 1);
+  const a = rest.split(' ');
+  switch (cmd) {
+    case 'link': link = a[0] === '1'; break;
+    case 'cat':
+      try {
+        cat = JSON.parse(rest);
+        for (let p = 0; p < cat.pedals.length; ++p) {
+          if (on[p] === undefined) on[p] = false;
+          if (!vals[p]) vals[p] = cat.pedals[p].params.map(q => q.default);
+        }
+      } catch (e) {}
+      break;
+    case 'chain': chain = rest ? rest.split(',').map(Number) : []; break;
+    case 'sel': setSel(+a[0], false); break;
+    case 'on': on[+a[0]] = a[1] === '1'; break;
+    case 'val': if (!held(+a[0], +a[1])) (vals[+a[0]] = vals[+a[0]] || [])[+a[1]] = +a[2]; break;
+    case 'vals': { const p = +a[0]; vals[p] = vals[p] || []; for (let i = 1; i < a.length; ++i) if (!held(p, i - 1)) vals[p][i - 1] = +a[i]; break; }
+    case 'bypass': bypass = a[0] === '1'; break;
+  }
+}
+// a control the finger is on (or just left) keeps its own value
+const holds = new Map();
+function held(p, i) { const t = holds.get(p + '.' + i); return t !== undefined && (t === 0 || performance.now() - t < 500); }
+
+// ---- the pedal look (PedalLook.hpp) ----
+const COLORS = { purple: [112, 72, 160], green: [52, 132, 88], orange: [214, 120, 40], blue: [52, 104, 178],
+  red: [178, 52, 52], cream: [226, 214, 182], lime: [120, 176, 52], grey: [120, 124, 130] };
+const rgba = (r, g, b, a = 255) => `rgba(${r},${g},${b},${a / 255})`;
+const mix = (c, d, t) => c.map((v, k) => Math.round(v + (d[k] - v) * t));
+const css = (c, a = 255) => rgba(c[0], c[1], c[2], a);
+const isLight = c => (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255 > 0.62;
+const ink = c => isLight(c) ? rgba(40, 36, 30) : rgba(250, 250, 252);
+const inkDim = c => isLight(c) ? rgba(40, 36, 30, 150) : rgba(250, 250, 252, 165);
+const A0 = 0.75 * Math.PI, A1 = 2.25 * Math.PI;
+
+function format(q, v) {
+  if (q.labels && q.labels.length) {
+    let k = Math.round(v - q.min);
+    k = Math.max(0, Math.min(q.labels.length - 1, k));
+    return q.labels[k];
+  }
+  let dec = 0;
+  if (q.step > 0 && q.step < 1) dec = q.step < 0.05 ? 2 : 1;
+  else if (q.step <= 0) dec = 2;
+  if (q.unit === '%') return v.toFixed(dec) + '%';
+  return v.toFixed(dec) + (q.unit ? ' ' + q.unit : '');
+}
+function quantise(q, v) {
+  v = Math.max(q.min, Math.min(q.max, v));
+  if (q.kind !== 'knob') return Math.round(v);
+  if (q.step > 0) v = q.min + Math.round((v - q.min) / q.step) * q.step;
+  return Math.max(q.min, Math.min(q.max, v));
+}
+const isButton = q => q.kind === 'toggle' || (q.kind === 'enum' && q.max - q.min < 3);
+const nextValue = (q, v) => q.kind === 'toggle' ? (v > q.min ? q.min : q.max) : (v + 1 > q.max ? q.min : v + 1);
+
+// ---- drawing ----
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  dirty();
+}
+window.addEventListener('resize', resize);
+
+function rrect(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function text(s, x, y, size, color, align = 'center', weight = '') {
+  g.font = `${weight} ${size}px "DejaVu Sans", Verdana, system-ui, sans-serif`;
+  g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle';
+  g.fillText(s, x, y);
+}
+function screw(x, y) {
+  g.beginPath(); g.arc(x, y, 3.6, 0, 2 * Math.PI);
+  const gr = g.createRadialGradient(x - 1, y - 1, 0.5, x - 1, y - 1, 4); gr.addColorStop(0, rgba(230, 230, 234)); gr.addColorStop(1, rgba(110, 110, 116));
+  g.fillStyle = gr; g.fill();
+  g.beginPath(); g.moveTo(x - 2.4, y); g.lineTo(x + 2.4, y); g.strokeStyle = rgba(70, 70, 76); g.lineWidth = 1; g.stroke();
+}
+function body(x, y, w, h, base) {
+  rrect(x + 2, y + 5, w, h, 11); g.fillStyle = rgba(0, 0, 0, 110); g.fill();
+  rrect(x, y, w, h, 11);
+  const gr = g.createLinearGradient(x, y, x, y + h); gr.addColorStop(0, css(mix(base, [255, 255, 255], 0.16))); gr.addColorStop(1, css(mix(base, [0, 0, 0], 0.22)));
+  g.fillStyle = gr; g.fill();
+  g.strokeStyle = rgba(0, 0, 0, 140); g.lineWidth = 1; g.stroke();
+  screw(x + 9, y + 9); screw(x + w - 9, y + 9); screw(x + 9, y + h - 9); screw(x + w - 9, y + h - 9);
+}
+function led(x, y, lit) {
+  if (lit) {
+    g.beginPath(); g.arc(x, y, 10, 0, 2 * Math.PI);
+    const gr = g.createRadialGradient(x, y, 1, x, y, 10); gr.addColorStop(0, rgba(255, 70, 50, 200)); gr.addColorStop(1, rgba(255, 70, 50, 0));
+    g.fillStyle = gr; g.fill();
+  }
+  g.beginPath(); g.arc(x, y, 4.5, 0, 2 * Math.PI); g.fillStyle = lit ? rgba(255, 90, 70) : rgba(70, 30, 28); g.fill();
+}
+function footswitch(fx, fy, k = 1) {
+  g.beginPath(); g.arc(fx, fy + 2 * k, 24 * k, 0, 2 * Math.PI); g.fillStyle = rgba(0, 0, 0, 90); g.fill();
+  g.beginPath(); g.arc(fx, fy, 23 * k, 0, 2 * Math.PI);
+  let gr = g.createRadialGradient(fx - 6 * k, fy - 7 * k, 2, fx - 6 * k, fy - 7 * k, 26 * k); gr.addColorStop(0, rgba(246, 246, 248)); gr.addColorStop(1, rgba(120, 120, 126));
+  g.fillStyle = gr; g.fill();
+  g.beginPath(); g.arc(fx, fy, 15 * k, 0, 2 * Math.PI);
+  gr = g.createLinearGradient(fx, fy - 15 * k, fx, fy + 15 * k); gr.addColorStop(0, rgba(200, 200, 206)); gr.addColorStop(1, rgba(150, 150, 156));
+  g.fillStyle = gr; g.fill(); g.strokeStyle = rgba(90, 90, 96); g.lineWidth = 1; g.stroke();
+}
+// one control centred at (cx, cy): a knob of radius r, or a button; value and name below
+function control(q, v, cx, cy, r, ik, dim) {
+  if (isButton(q)) {
+    const pressed = q.kind === 'toggle' && v > q.min, bw = Math.max(2 * r + 12, 64);
+    rrect(cx - bw / 2, cy - 15, bw, 30, 6);
+    g.fillStyle = pressed ? rgba(255, 255, 255, 70) : rgba(0, 0, 0, 70); g.fill();
+    g.strokeStyle = rgba(0, 0, 0, 120); g.lineWidth = 1; g.stroke();
+    text(format(q, v), cx, cy + 1, 13, ik);
+    text(q.name, cx, cy + r + 28, 12, dim);
+    return { x: cx - bw / 2 - 4, y: cy - 22, w: bw + 8, h: 44 };
+  }
+  const t = (v - q.min) / (q.max - q.min), ang = A0 + t * (A1 - A0);
+  g.beginPath(); g.arc(cx, cy, r + 4, A0, A1); g.strokeStyle = rgba(0, 0, 0, 90); g.lineWidth = 3; g.lineCap = 'butt'; g.stroke();
+  if (t > 0.001) { g.beginPath(); g.arc(cx, cy, r + 4, A0, ang); g.strokeStyle = ik; g.lineWidth = 3; g.stroke(); }
+  g.beginPath(); g.arc(cx, cy + 2, r, 0, 2 * Math.PI); g.fillStyle = rgba(0, 0, 0, 80); g.fill();
+  g.beginPath(); g.arc(cx, cy, r, 0, 2 * Math.PI);
+  const gr = g.createRadialGradient(cx - r * 0.3, cy - r * 0.35, 1, cx - r * 0.3, cy - r * 0.35, r * 1.3); gr.addColorStop(0, rgba(70, 70, 76)); gr.addColorStop(1, rgba(22, 22, 26));
+  g.fillStyle = gr; g.fill();
+  g.beginPath(); g.moveTo(cx + Math.cos(ang) * r * 0.3, cy + Math.sin(ang) * r * 0.3); g.lineTo(cx + Math.cos(ang) * r * 0.9, cy + Math.sin(ang) * r * 0.9);
+  g.strokeStyle = rgba(240, 240, 244); g.lineWidth = 2.6; g.lineCap = 'round'; g.stroke(); g.lineCap = 'butt';
+  text(format(q, v), cx, cy + r + 13, 12, ik);
+  text(q.name, cx, cy + r + 28, 12, dim);
+  return { x: cx - r - 10, y: cy - r - 10, w: 2 * r + 20, h: 2 * r + 20 };
+}
+function bubble(q, v, b) {
+  const cx = b.x + b.w / 2, y = b.y - 14;
+  rrect(cx - 44, y - 13, 88, 26, 6); g.fillStyle = rgba(16, 16, 18, 235); g.fill();
+  text(format(q, v), cx, y, 13, rgba(240, 240, 244));
+}
+function wrap(s, maxW, size) {
+  g.font = `${size}px "DejaVu Sans", Verdana, system-ui, sans-serif`;
+  const words = (s || '').split(' '), out = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (g.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) out.push(cur);
+  if (out.length > 2) { out.length = 2; out[1] = out[1].replace(/\s*\S*$/, '') + '…'; }
+  return out;
+}
+
+// ---- layout and hit areas ----
+let hots = [];
+const GAP = 14;
+const HEAD = 70;
+function geom() {
+  const pw = Math.min(W - 72, 400), px = (W - pw) / 2;
+  const py = HEAD + 22, ph = H - py - 44;
+  return { pw, px, py, ph };
+}
+
+// the slide when the selection moves (px), and the finger's own swipe
+let offset = 0, animFrom = 0, animStart = 0, swipe = null;
+
+function setSel(p, local) {
+  if (p === sel) return;
+  const a = chain.indexOf(sel), b = chain.indexOf(p);
+  if (a >= 0 && b >= 0) { const { pw } = geom(); offset -= (b - a) * (pw + GAP); animFrom = offset; animStart = performance.now(); }
+  sel = p;
+  if (local) send('sel ' + p);
+}
+
+function drawPedal(p, x, y, w, h, open, hot) {
+  const info = cat.pedals[p], base = COLORS[info.color] || COLORS.grey, ik = ink(base), dim = inkDim(base);
+  const isOn = !!on[p], lit = isOn && !bypass;
+  body(x, y, w, h, base);
+  led(x + w / 2, y + 17, lit);
+  if (!open) return;   // a neighbour: only its edge shows
+  text(info.name, x + w / 2, y + 46, 21, ik);
+  const desc = wrap(info.description, w - 36, 11.5);
+  desc.forEach((l, k) => text(l, x + w / 2, y + 70 + k * 15, 11.5, dim));
+  // every visible control, in a grid that fits between the name and the footswitch
+  const vis = [];
+  info.params.forEach((q, i) => { if (!q.hidden && i < 15) vis.push(i); });
+  let top = y + 104;
+  const bottom = y + h - 112;
+  let cols = vis.length <= 4 ? Math.max(2, vis.length) : vis.length <= 9 ? 3 : 4;
+  if (w < 300 && cols > 2) cols -= 1;
+  const rows = Math.max(1, Math.ceil(vis.length / cols));
+  const cw = (w - 24) / cols, ch = Math.min(116, (bottom - top) / rows);
+  const r = Math.max(12, Math.min(26, (ch - 46) / 2, cw / 2 - 12));
+  top += Math.max(0, (bottom - top - rows * ch) / 3);   // a little lower when there is room
+  vis.forEach((i, k) => {
+    const row = Math.floor(k / cols), col = k % cols, inRow = Math.min(cols, vis.length - row * cols);
+    const cx = x + 12 + (w - 24 - inRow * cw) / 2 + cw * (col + 0.5);
+    const cy = top + ch * row + r + 6;
+    const q = info.params[i], v = (vals[p] || [])[i] ?? q.default;
+    const box = control(q, v, cx, cy, r, ik, dim);
+    if (hot) hots.push({ kind: isButton(q) ? 'button' : 'knob', p, i, ...box });
+  });
+  const fx = x + w / 2, fy = y + h - 66;
+  footswitch(fx, fy);
+  text(isOn ? 'ON' : 'OFF', fx, fy + 38, 12, dim);
+  text(info.group, fx, y + h - 12, 10, dim);
+  if (hot) hots.push({ kind: 'on', p, x: fx - 40, y: fy - 36, w: 80, h: 72 });
+}
+
+let dirtyFlag = true;
+function dirty() { dirtyFlag = true; }
+
+function draw() {
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  hots = [];
+  // background and board (PedalboardUI::drawBackground)
+  let gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, rgba(38, 38, 42)); gr.addColorStop(1, rgba(22, 22, 25));
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const by = HEAD + 6, bh = H - by - 10;
+  rrect(8, by, W - 16, bh, 10);
+  gr = g.createLinearGradient(0, by, 0, by + bh); gr.addColorStop(0, rgba(54, 54, 60)); gr.addColorStop(1, rgba(34, 34, 38));
+  g.fillStyle = gr; g.fill(); g.strokeStyle = rgba(0, 0, 0, 120); g.lineWidth = 1; g.stroke();
+  for (const y of [by + 40, by + bh - 40]) { g.fillStyle = rgba(0, 0, 0, 60); g.fillRect(8, y, W - 16, 3); }
+
+  // header (drawHeader)
+  text('monco', 16, 26, 14, rgba(160, 160, 168), 'left');
+  text('Pedalboard', 70, 26, 22, rgba(236, 236, 240), 'left');
+  const status = ble !== 'on' ? (ble === 'connecting' ? 'a ligar ao controlador…' : 'controlador desligado')
+    : link ? 'ligado' : 'à espera do plugin';
+  g.beginPath(); g.arc(20, 52, 4, 0, 2 * Math.PI); g.fillStyle = ble === 'on' && link ? rgba(80, 200, 110) : ble === 'on' ? rgba(230, 170, 40) : rgba(120, 120, 130); g.fill();
+  text(status, 30, 52, 12, rgba(140, 140, 150), 'left');
+  const bw = 100, bh2 = 32, bx = W - bw - 14, byy = 18;
+  rrect(bx, byy, bw, bh2, 6); g.fillStyle = bypass ? rgba(196, 64, 52) : rgba(58, 58, 64); g.fill();
+  g.strokeStyle = rgba(0, 0, 0, 120); g.stroke();
+  g.beginPath(); g.arc(bx + 16, byy + bh2 / 2, 4.5, 0, 2 * Math.PI); g.fillStyle = bypass ? rgba(255, 210, 200) : rgba(90, 90, 96); g.fill();
+  text('BYPASS', bx + 58, byy + bh2 / 2 + 1, 13, rgba(240, 240, 244));
+  if (ble === 'on' && link) hots.push({ kind: 'bypass', x: bx, y: byy, w: bw, h: bh2 });
+
+  const { pw, px, py, ph } = geom();
+  const k = chain.indexOf(sel);
+  if (!cat || ble !== 'on' || !link || k < 0) {
+    const msg = ble !== 'on' ? '' : !link ? 'Abre a Pedalboard no DAW' : !cat ? 'A receber a pedalboard…' : 'A pedalboard está vazia';
+    if (msg) text(msg, W / 2, by + bh / 2, 15, rgba(160, 160, 170));
+    return;
+  }
+  // the cable: the order the sound goes
+  g.beginPath(); g.moveTo(8, py + ph / 2); g.lineTo(W - 8, py + ph / 2); g.strokeStyle = rgba(20, 20, 22); g.lineWidth = 5; g.stroke();
+  const slide = offset + (swipe ? swipe.dx : 0);
+  for (let j = 0; j < chain.length; ++j) {
+    const x = px + (j - k) * (pw + GAP) - slide;
+    if (x > W + 4 || x + pw < -4) continue;
+    drawPedal(chain[j], x, py, pw, ph, Math.abs(x - px) < pw * 0.6, j === k && Math.abs(slide) < 1);
+  }
+  // the neighbours' names, on the strip of them that shows
+  if (Math.abs(slide) < 1) {
+    const side = (j, x0, arrow) => {
+      if (j < 0 || j >= chain.length) return;
+      const info = cat.pedals[chain[j]], base = COLORS[info.color] || COLORS.grey;
+      g.save(); g.translate(x0, py + ph / 2); g.rotate(-Math.PI / 2);
+      text(info.name, 0, 0, 12.5, ink(base));
+      g.restore();
+      hots.push({ kind: 'sel', p: chain[j], x: arrow === 'l' ? 0 : px + pw + 4, y: py, w: px - 4, h: ph });
+    };
+    const strip = px - GAP;   // how much of a neighbour shows
+    side(k - 1, strip / 2 + 2, 'l');
+    side(k + 1, W - strip / 2 - 2, 'r');
+  }
+  text((k + 1) + ' / ' + chain.length, W / 2, H - 26, 11, rgba(130, 130, 140));
+  if (drag && drag.kind === 'knob') {
+    const h = hots.find(h => h.kind === 'knob' && h.p === drag.p && h.i === drag.i);
+    if (h) bubble(cat.pedals[drag.p].params[drag.i], vals[drag.p][drag.i], h);
+  }
+}
+
+function frame(now) {
+  if (offset !== 0 && !swipe) {
+    const t = Math.min(1, (now - animStart) / 220), e = 1 - Math.pow(1 - t, 3);
+    offset = animFrom * (1 - e);
+    if (t >= 1) offset = 0;
+    dirtyFlag = true;
+  }
+  if (dirtyFlag) { dirtyFlag = false; draw(); }
+  requestAnimationFrame(frame);
+}
+
+// ---- touch ----
+let drag = null, lastTap = { p: -1, i: -1, t: 0 };
+const hit = (x, y) => { for (let n = hots.length - 1; n >= 0; --n) { const h = hots[n]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h; } return null; };
+
+cv.addEventListener('pointerdown', e => {
+  if (drag) return;
+  cv.setPointerCapture(e.pointerId);
+  const h = hit(e.clientX, e.clientY);
+  if (h && h.kind === 'knob') {
+    const q = cat.pedals[h.p].params[h.i], now = performance.now();
+    if (lastTap.p === h.p && lastTap.i === h.i && now - lastTap.t < 350) {   // double tap: back to the default
+      vals[h.p][h.i] = q.default; sendSet(h.p, h.i, q.default); holds.set(h.p + '.' + h.i, now); lastTap.p = -1; dirty(); return;
+    }
+    lastTap = { p: h.p, i: h.i, t: now };
+    drag = { kind: 'knob', p: h.p, i: h.i, y0: e.clientY, v0: vals[h.p][h.i], id: e.pointerId };
+    holds.set(h.p + '.' + h.i, 0);
+    dirty();
+    return;
+  }
+  drag = { kind: 'tap', h, x0: e.clientX, y0: e.clientY, id: e.pointerId, moved: false };
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (drag.kind === 'knob') {
+    const q = cat.pedals[drag.p].params[drag.i], d = drag.y0 - e.clientY;
+    let v = q.kind !== 'knob' ? drag.v0 + Math.round(d / 22) : drag.v0 + d / 220 * (q.max - q.min);
+    v = quantise(q, v);
+    if (v !== vals[drag.p][drag.i]) { vals[drag.p][drag.i] = v; sendSet(drag.p, drag.i, v); dirty(); }
+    return;
+  }
+  const dx = drag.x0 - e.clientX;
+  if (!drag.moved && Math.abs(dx) > 10) drag.moved = true;
+  if (drag.moved && chain.length > 1) { swipe = { dx }; dirty(); }
+});
+function release(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (d.kind === 'knob') { holds.set(d.p + '.' + d.i, performance.now()); dirty(); return; }
+  if (swipe) {
+    const dx = swipe.dx; swipe = null;
+    const k = chain.indexOf(sel);
+    offset += dx; animFrom = offset; animStart = performance.now();
+    if (dx > 60 && k < chain.length - 1) setSel(chain[k + 1], true);
+    else if (dx < -60 && k > 0) setSel(chain[k - 1], true);
+    animFrom = offset; animStart = performance.now();
+    dirty(); return;
+  }
+  if (d.moved || !d.h || e.type === 'pointercancel') return;
+  const h = d.h;
+  if (h.kind === 'button') { const q = cat.pedals[h.p].params[h.i]; const v = nextValue(q, vals[h.p][h.i]); vals[h.p][h.i] = v; sendSet(h.p, h.i, v); holds.set(h.p + '.' + h.i, performance.now()); }
+  else if (h.kind === 'on') { on[h.p] = !on[h.p]; send('on ' + h.p + ' ' + (on[h.p] ? 1 : 0)); }
+  else if (h.kind === 'bypass') { bypass = !bypass; send('bypass ' + (bypass ? 1 : 0)); }
+  else if (h.kind === 'sel') setSel(h.p, true);
+  dirty();
+}
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+
+// ---- the connect panel ----
+const panel = document.getElementById('connect'), cbtn = document.getElementById('cbtn');
+function ui() {
+  const show = ble !== 'on';
+  panel.classList.toggle('show', show);
+  if (!navigator.bluetooth) {
+    document.getElementById('ctitle').textContent = 'Sem Bluetooth neste browser';
+    document.getElementById('ctext').textContent = 'Abre esta página no Chrome para Android (o Web Bluetooth não existe no Firefox nem no Safari).';
+    cbtn.style.display = 'none';
+  } else {
+    cbtn.disabled = ble === 'connecting';
+    cbtn.textContent = ble === 'connecting' ? 'A ligar…' : device ? 'Ligar outra vez' : 'Ligar por Bluetooth';
+  }
+  dirty();
+}
+cbtn.addEventListener('click', () => device && !swipe ? connect(device) : pick());
+
+resize(); ui(); reconnectKnown();
+requestAnimationFrame(frame);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
