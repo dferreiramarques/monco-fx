@@ -1,0 +1,19 @@
+{
+  "name": "monco-ctl-android",
+  "private": true,
+  "description": "monco ctl as an Android app: the ctl/ web app with native Bluetooth (Capacitor)",
+  "scripts": {
+    "web": "node build-web.mjs",
+    "sync": "node build-web.mjs && npx cap sync android",
+    "apk": "node build-web.mjs && npx cap sync android && cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "^8.4.0",
+    "@capacitor/core": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "esbuild": "^0.28.2"
+  }
+}

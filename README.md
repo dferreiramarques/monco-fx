@@ -88,6 +88,22 @@ arduino-cli upload  -b esp32:esp32:esp32c3:CDCOnBoot=cdc -p COM5 firmware/monco-
 
 Se depois de gravar ficar calado, ainda está no bootloader: carrega em RST. `tools/controller-test.cpp`
 liga-se ao controlador com o código do plugin, sem DAW, e mostra o que os botões e o telemóvel pedem.
+**App Android** (`android-app/`): a mesma app `ctl/` num APK (Capacitor), com Bluetooth nativo. O
+WebView do Android não tem Web Bluetooth, por isso `src/native-ble.js` põe um `navigator.bluetooth` por
+cima do plugin `@capacitor-community/bluetooth-le`, só com o que a página usa, e guarda o controlador:
+a app liga-se sozinha ao abrir e mantém o ecrã ligado. Não precisa de HTTPS nem do Chrome.
+O APK de debug mais recente está em `ctl/monco-ctl.apk`:
+<https://github.com/dferreiramarques/monco-fx/raw/main/ctl/monco-ctl.apk>.
+
+```sh
+cd android-app
+npm install
+npm run apk        # android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Precisa de um JDK 21 (o do Android Studio: `JAVA_HOME` = `...\Android Studio\jbr`) e do Android SDK
+(`ANDROID_HOME`), com `platforms;android-37` e `build-tools`.
+
 Para mexer na app sem o controlador, sirva `ctl/` em `localhost` (o Web Bluetooth só funciona em HTTPS ou
 `localhost`).
 

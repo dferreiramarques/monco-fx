@@ -1,0 +1,7 @@
+{
+  "appId": "io.monco.ctl",
+  "appName": "monco ctl",
+  "webDir": "www",
+  "backgroundColor": "#161619",
+  "android": { "backgroundColor": "#161619" }
+}
