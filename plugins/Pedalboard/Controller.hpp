@@ -168,8 +168,15 @@ private:
 
 // ---- controller link -----------------------------------------------------------------------------
 
-// The one Pedalboard that drives the controller (per process)
+// The one Pedalboard that drives the controller (per process). It has to be one the host runs: hosts keep
+// extra instances (Studio One does) whose run() is never called, and an owner like that would take the
+// footswitches' changes and never apply them. So the instance that last ran takes over an owner that stopped running.
 inline std::atomic<void*>& controllerOwner() { static std::atomic<void*> owner { nullptr }; return owner; }
+inline std::atomic<void*>& lastRunner() { static std::atomic<void*> runner { nullptr }; return runner; }
+inline std::atomic<int64_t>& ownerRanAt() { static std::atomic<int64_t> t { 0 }; return t; }
+inline int64_t nowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 class Controller {
 public:
@@ -185,6 +192,14 @@ public:
         if (thread.joinable()) thread.join();
         void* me = this;
         controllerOwner().compare_exchange_strong(me, nullptr);
+        me = this;
+        lastRunner().compare_exchange_strong(me, nullptr);
+    }
+
+    // Audio thread, every run(): this instance is alive in the host
+    void ran() {
+        if (lastRunner().load(std::memory_order_relaxed) != this) lastRunner().store(this, std::memory_order_relaxed);
+        if (controllerOwner().load(std::memory_order_relaxed) == this) ownerRanAt().store(nowMs(), std::memory_order_relaxed);
     }
 
     bool isConnected() const { return status.connected.load(); }
@@ -232,8 +247,7 @@ private:
     void loop() {
         if (!sleepFor(1500)) return;   // hosts scanning plugins open and close instances quickly
         while (running) {
-            void* none = nullptr;
-            if (controllerOwner().load() != this && !controllerOwner().compare_exchange_strong(none, this)) { status.owner = false; sleepFor(1000); continue; }
+            if (!claim()) { status.owner = false; sleepFor(500); continue; }
             status.owner = true;
             if (!connect()) { sleepFor(2000); continue; }
             status.connected = true;
@@ -247,6 +261,7 @@ private:
                     if (buf[k] == '\n') { handle(rx); rx.clear(); }
                     else if (buf[k] != '\r' && rx.size() < 512) rx += buf[k];
                 }
+                if (controllerOwner().load() != this) break;   // a running instance took over
                 if (!sendChanges()) break;
                 const auto now = std::chrono::steady_clock::now();
                 if (now - lastPing > std::chrono::seconds(1)) { if (!port.write("ping\n")) break; lastPing = now; }
@@ -255,6 +270,18 @@ private:
             port.close();
         }
         port.close();
+    }
+
+    // Free: take it if this one runs, or nobody ever ran. Held by an instance that hasn't run for 2 s: take it if this one runs.
+    bool claim() {
+        void* cur = controllerOwner().load();
+        if (cur == this) return true;
+        void* const runner = lastRunner().load();
+        const bool runs = runner == this;
+        const bool want = cur == nullptr ? (runs || runner == nullptr) : (runs && nowMs() - ownerRanAt().load() > 2000);
+        if (!want || !controllerOwner().compare_exchange_strong(cur, this)) return false;
+        ownerRanAt() = nowMs();
+        return true;
     }
 
     bool connect() {

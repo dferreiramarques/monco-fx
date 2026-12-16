@@ -144,6 +144,7 @@ protected:
             active = next; activeCode = code;
         }
         // what the footswitch controller asked for: apply it and tell the host
+        controller->ran();
         pb::Controller::Cmd cmd;
         while (controller->pop(cmd)) {
             setParameterValue((uint32_t)cmd.index, cmd.value);
