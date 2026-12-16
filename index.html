@@ -56,6 +56,28 @@
   .lead { font-size:19px; color:var(--fg2); max-width:60ch; margin-top:18px; }
   .sub { color:var(--fg3); max-width:62ch; margin-top:12px; }
   ul.sub { padding-left:1.2em; } ul.sub li { margin-top:6px; }
+  .dg { display:block; width:100%; height:auto; margin:34px 0 8px; }
+  .dg-tall { display:none; max-width:380px; margin-left:auto; margin-right:auto; }
+  @media (max-width:640px) { .dg-wide { display:none; } .dg-tall { display:block; } }
+  .dg .case { fill:var(--bg3); stroke:var(--stroke); stroke-width:2; }
+  .dg .screen { fill:var(--bg1); stroke:var(--stroke); }
+  .dg .soft { fill:var(--bg2); }
+  .dg .line { stroke:var(--stroke); stroke-width:2; }
+  .dg .clip { fill:var(--chart1); }
+  .dg .panel { fill:var(--bg2); stroke:var(--stroke); }
+  .dg .sel { fill:none; stroke:var(--brand); stroke-width:2.5; }
+  .dg .ok { fill:#3fb950; }
+  .dg .knob, .dg .port { fill:var(--fg4); }
+  .dg .wire { fill:none; stroke:var(--fg3); stroke-width:4; stroke-linecap:round; }
+  .dg .btl { stroke:var(--brand); stroke-width:3; stroke-dasharray:1 9; stroke-linecap:round; }
+  .dg .btc { fill:var(--bg1); stroke:var(--brand); stroke-width:2; }
+  .dg .btr { fill:none; stroke:var(--brand); stroke-width:2; stroke-linejoin:round; }
+  .dg text { font-family:inherit; fill:var(--fg2); }
+  .dg .tiny { font-size:8.5px; fill:var(--fg3); }
+  .dg .strong { font-weight:700; fill:var(--fg1); }
+  .dg .lbl { font-size:14px; font-weight:600; fill:var(--fg2); }
+  .dg .cap { font-size:16px; font-weight:700; fill:var(--fg1); }
+  .dg .small { font-size:13px; fill:var(--fg3); }
 
   .hero { padding:72px 0 64px; }
   .hero .cta { display:flex; flex-wrap:wrap; gap:12px; margin-top:30px; align-items:center; }
@@ -188,6 +210,90 @@
       <li>Everything stays in step: a footswitch, a knob on the phone or a knob in the DAW, the other two follow.</li>
       <li>The phone app checks this site for new versions of the app, the controller firmware and the Pedalboard, and tells you; the plugin never goes online itself.</li>
     </ul>
+    <svg class="dg dg-wide" viewBox="-10 0 990 340" role="img" aria-labelledby="dg-t">
+<title id="dg-t">A laptop running the DAW with the Pedalboard, connected by a USB cable to the monco-ctl ESP32 with two footswitches, which talks over Bluetooth to an Android phone showing the selected pedal with all its controls.</title>
+<g transform="translate(24 70)">
+  <rect x="0" y="0" width="250" height="158" rx="10" class="case"/>
+  <rect x="10" y="10" width="230" height="138" rx="4" class="screen"/>
+  <rect x="10" y="10" width="230" height="14" class="soft"/><rect x="14" y="30" width="222" height="10" class="soft"/><rect x="40" y="30" width="70" height="10" rx="2" class="clip"/><rect x="14" y="43" width="222" height="10" class="soft"/><rect x="70" y="43" width="70" height="10" rx="2" class="clip"/><rect x="14" y="56" width="222" height="10" class="soft"/><rect x="100" y="56" width="70" height="10" rx="2" class="clip"/>
+  <rect x="40" y="68" width="170" height="74" rx="5" class="panel"/>
+  <text x="48" y="82" class="tiny strong">Pedalboard</text>
+  <circle cx="50" cy="94" r="3" class="ok"/><text x="57" y="97" class="tiny">monco-ctl · phone connected</text>
+  <rect x="48" y="104" width="22" height="30" rx="3" style="fill:#7048a0"/><rect x="74" y="104" width="22" height="30" rx="3" style="fill:#348458"/><rect x="100" y="104" width="22" height="30" rx="3" style="fill:#d67828"/><rect x="126" y="104" width="22" height="30" rx="3" style="fill:#3468b2"/><rect x="152" y="104" width="22" height="30" rx="3" style="fill:#b23434"/><rect x="178" y="104" width="22" height="30" rx="3" style="fill:#78b034"/><rect x="71" y="101" width="28" height="36" rx="5" class="sel"/>
+  <path d="M-14 158 H264 L250 176 H0 Z" class="case"/>
+</g>
+<path d="M276 158 C330 158 340 150 394 150" class="wire"/>
+<text x="335" y="134" class="lbl" text-anchor="middle">USB cable</text>
+<g transform="translate(400 75)">
+  <rect x="0" y="0" width="210" height="150" rx="14" class="case"/>
+  <rect x="-7" y="60" width="11" height="28" rx="2" class="port"/>
+  <circle cx="186" cy="22" r="5" style="fill:#3fb950"/>
+  <text x="18" y="27" class="tiny strong">monco-ctl</text>
+  <circle cx="60" cy="92" r="25" class="soft line"/><circle cx="60" cy="92" r="15" class="knob"/><circle cx="150" cy="92" r="25" class="soft line"/><circle cx="150" cy="92" r="15" class="knob"/>
+  <text x="60" y="136" class="tiny" text-anchor="middle">pedal ◀ ▶</text>
+  <text x="150" y="136" class="tiny" text-anchor="middle">on / off</text>
+</g>
+<line x1="618" y1="150" x2="782" y2="150" class="btl"/>
+<circle cx="700" cy="150" r="17" class="btc"/><path d="M695 145 L705 155 L700 160 V140 L705 145 L695 155" class="btr"/><text x="700" y="118" class="lbl" text-anchor="middle">Bluetooth</text>
+<g transform="translate(790 30)">
+  <rect x="0" y="0" width="128" height="240" rx="18" class="case"/>
+  <rect x="7" y="12" width="114" height="216" rx="9" style="fill:#161619"/>
+  <text x="15" y="28" style="fill:#a0a0aa;font-size:8px">monco</text>
+  <rect x="88" y="20" width="26" height="11" rx="3" style="fill:#3a3a40"/>
+  <rect x="7" y="48" width="11" height="160" rx="3" style="fill:#7048a0"/>
+  <rect x="110" y="48" width="11" height="160" rx="3" style="fill:#d67828"/>
+  <rect x="22" y="44" width="84" height="168" rx="7" style="fill:#348458"/>
+  <circle cx="64" cy="55" r="3.5" style="fill:#ff5a3c"/>
+  <text x="64" y="75" text-anchor="middle" style="fill:#fafafc;font-size:9px;font-weight:700">Kerf Drive</text>
+  <circle cx="40" cy="100" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="40" y1="100" x2="45" y2="94" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="64" cy="100" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="64" y1="100" x2="69" y2="94" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="88" cy="100" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="88" y1="100" x2="93" y2="94" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="40" cy="132" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="40" y1="132" x2="45" y2="126" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="64" cy="132" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="64" y1="132" x2="69" y2="126" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="88" cy="132" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="88" y1="132" x2="93" y2="126" style="stroke:#e8e8ec;stroke-width:1.6"/>
+  <circle cx="64" cy="180" r="12" style="fill:#c8c8cc;stroke:#8a8a90;stroke-width:2"/>
+  <text x="64" y="204" text-anchor="middle" style="fill:#e8e8ec;font-size:7px">ON</text>
+</g>
+<text x="149" y="302" class="cap" text-anchor="middle">Laptop · your DAW</text><text x="149" y="321" class="small" text-anchor="middle">Pedalboard VST3 / CLAP</text><text x="505" y="302" class="cap" text-anchor="middle">monco-ctl (ESP32)</text><text x="505" y="321" class="small" text-anchor="middle">2 footswitches</text><text x="854" y="302" class="cap" text-anchor="middle">Android · monco ctl</text><text x="854" y="321" class="small" text-anchor="middle">the selected pedal, every control</text>
+</svg>
+    <svg class="dg dg-tall" viewBox="0 0 360 960" role="img" aria-labelledby="dg-t2">
+<title id="dg-t2">A laptop running the DAW with the Pedalboard, connected by a USB cable to the monco-ctl ESP32 with two footswitches, which talks over Bluetooth to an Android phone showing the selected pedal with all its controls.</title>
+<g transform="translate(55 16)">
+  <rect x="0" y="0" width="250" height="158" rx="10" class="case"/>
+  <rect x="10" y="10" width="230" height="138" rx="4" class="screen"/>
+  <rect x="10" y="10" width="230" height="14" class="soft"/><rect x="14" y="30" width="222" height="10" class="soft"/><rect x="40" y="30" width="70" height="10" rx="2" class="clip"/><rect x="14" y="43" width="222" height="10" class="soft"/><rect x="70" y="43" width="70" height="10" rx="2" class="clip"/><rect x="14" y="56" width="222" height="10" class="soft"/><rect x="100" y="56" width="70" height="10" rx="2" class="clip"/>
+  <rect x="40" y="68" width="170" height="74" rx="5" class="panel"/>
+  <text x="48" y="82" class="tiny strong">Pedalboard</text>
+  <circle cx="50" cy="94" r="3" class="ok"/><text x="57" y="97" class="tiny">monco-ctl · phone connected</text>
+  <rect x="48" y="104" width="22" height="30" rx="3" style="fill:#7048a0"/><rect x="74" y="104" width="22" height="30" rx="3" style="fill:#348458"/><rect x="100" y="104" width="22" height="30" rx="3" style="fill:#d67828"/><rect x="126" y="104" width="22" height="30" rx="3" style="fill:#3468b2"/><rect x="152" y="104" width="22" height="30" rx="3" style="fill:#b23434"/><rect x="178" y="104" width="22" height="30" rx="3" style="fill:#78b034"/><rect x="71" y="101" width="28" height="36" rx="5" class="sel"/>
+  <path d="M-14 158 H264 L250 176 H0 Z" class="case"/>
+</g>
+<text x="180" y="222" class="cap" text-anchor="middle">Laptop · your DAW</text><text x="180" y="241" class="small" text-anchor="middle">Pedalboard VST3 / CLAP</text>
+<line x1="180" y1="258" x2="180" y2="340" class="wire"/>
+<text x="194" y="304" class="lbl">USB cable</text>
+<g transform="translate(75 350)">
+  <rect x="0" y="0" width="210" height="150" rx="14" class="case"/>
+  <rect x="-7" y="60" width="11" height="28" rx="2" class="port"/>
+  <circle cx="186" cy="22" r="5" style="fill:#3fb950"/>
+  <text x="18" y="27" class="tiny strong">monco-ctl</text>
+  <circle cx="60" cy="92" r="25" class="soft line"/><circle cx="60" cy="92" r="15" class="knob"/><circle cx="150" cy="92" r="25" class="soft line"/><circle cx="150" cy="92" r="15" class="knob"/>
+  <text x="60" y="136" class="tiny" text-anchor="middle">pedal ◀ ▶</text>
+  <text x="150" y="136" class="tiny" text-anchor="middle">on / off</text>
+</g>
+<text x="180" y="528" class="cap" text-anchor="middle">monco-ctl (ESP32)</text><text x="180" y="547" class="small" text-anchor="middle">2 footswitches</text>
+<line x1="180" y1="562" x2="180" y2="650" class="btl"/>
+<circle cx="180" cy="606" r="17" class="btc"/><path d="M175 601 L185 611 L180 616 V596 L185 601 L175 611" class="btr"/><text x="206" y="611" class="lbl">Bluetooth</text>
+<g transform="translate(116 662)">
+  <rect x="0" y="0" width="128" height="240" rx="18" class="case"/>
+  <rect x="7" y="12" width="114" height="216" rx="9" style="fill:#161619"/>
+  <text x="15" y="28" style="fill:#a0a0aa;font-size:8px">monco</text>
+  <rect x="88" y="20" width="26" height="11" rx="3" style="fill:#3a3a40"/>
+  <rect x="7" y="48" width="11" height="160" rx="3" style="fill:#7048a0"/>
+  <rect x="110" y="48" width="11" height="160" rx="3" style="fill:#d67828"/>
+  <rect x="22" y="44" width="84" height="168" rx="7" style="fill:#348458"/>
+  <circle cx="64" cy="55" r="3.5" style="fill:#ff5a3c"/>
+  <text x="64" y="75" text-anchor="middle" style="fill:#fafafc;font-size:9px;font-weight:700">Kerf Drive</text>
+  <circle cx="40" cy="100" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="40" y1="100" x2="45" y2="94" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="64" cy="100" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="64" y1="100" x2="69" y2="94" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="88" cy="100" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="88" y1="100" x2="93" y2="94" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="40" cy="132" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="40" y1="132" x2="45" y2="126" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="64" cy="132" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="64" y1="132" x2="69" y2="126" style="stroke:#e8e8ec;stroke-width:1.6"/><circle cx="88" cy="132" r="9" style="fill:#1d1d20;stroke:#e8e8ec;stroke-width:1.2"/><line x1="88" y1="132" x2="93" y2="126" style="stroke:#e8e8ec;stroke-width:1.6"/>
+  <circle cx="64" cy="180" r="12" style="fill:#c8c8cc;stroke:#8a8a90;stroke-width:2"/>
+  <text x="64" y="204" text-anchor="middle" style="fill:#e8e8ec;font-size:7px">ON</text>
+</g>
+<text x="180" y="928" class="cap" text-anchor="middle">Android · monco ctl</text><text x="180" y="947" class="small" text-anchor="middle">the selected pedal, every control</text>
+</svg>
     <div class="cta">
       <a class="btn primary" href="ctl/monco-ctl.apk" download>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
