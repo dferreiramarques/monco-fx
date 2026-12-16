@@ -5,6 +5,8 @@
 #define PIN_NAV 4            // press = next pedal, hold = previous pedal
 #define PIN_ON  5            // selected pedal on/off
 #define LONG_PRESS_MS 600
+#define DEBOUNCE_MS   50   // a contact must hold this long to count
+#define LOCKOUT_MS   250   // after a press, ignore the switch this long (wires and worn switches bounce)
 
 // The name the phone sees over Bluetooth
 #define BLE_NAME "monco-ctl"

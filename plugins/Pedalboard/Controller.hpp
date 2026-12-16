@@ -168,6 +168,38 @@ private:
 
 // ---- controller link -----------------------------------------------------------------------------
 
+// A trace for support, only when the file is there: create %TEMP%\monco-ctl.log (or /tmp/monco-ctl.log), reopen the plugin.
+inline FILE* traceFile() {
+    static FILE* f = [] () -> FILE* {
+#ifdef _WIN32
+        const char* dir = std::getenv("TEMP");
+#else
+        const char* dir = "/tmp";
+#endif
+        if (!dir) return nullptr;
+        const std::string path = std::string(dir) + "/monco-ctl.log";
+        FILE* probe = std::fopen(path.c_str(), "r");
+        if (!probe) return nullptr;
+        std::fclose(probe);
+        return std::fopen(path.c_str(), "a");
+    }();
+    return f;
+}
+inline void trace(const void* who, const char* fmt, ...) {
+    FILE* f = traceFile();
+    if (!f) return;
+    static std::atomic<int> lines { 0 };
+    if (++lines > 20000) return;
+    char b[256];
+    va_list ap; va_start(ap, fmt);
+    std::vsnprintf(b, sizeof(b), fmt, ap);
+    va_end(ap);
+    const long long ms = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count() % 1000000;
+    std::fprintf(f, "%6lld.%03lld %p %s\n", ms / 1000, ms % 1000, who, b);
+    std::fflush(f);
+}
+
 // The one Pedalboard that drives the controller (per process). It has to be one the host runs: hosts keep
 // extra instances (Studio One does) whose run() is never called, and an owner like that would take the
 // footswitches' changes and never apply them. So the instance that last ran takes over an owner that stopped running.
@@ -198,6 +230,7 @@ public:
 
     // Audio thread, every run(): this instance is alive in the host
     void ran() {
+        ++runs;
         if (lastRunner().load(std::memory_order_relaxed) != this) lastRunner().store(this, std::memory_order_relaxed);
         if (controllerOwner().load(std::memory_order_relaxed) == this) ownerRanAt().store(nowMs(), std::memory_order_relaxed);
     }
@@ -211,6 +244,7 @@ public:
         if (t == head.load(std::memory_order_acquire)) return false;
         c = queue[t % kQueue];
         tail.store(t + 1, std::memory_order_release);
+        ++applied;
         return true;
     }
 
@@ -220,6 +254,7 @@ private:
     const std::atomic<uint64_t>* chainCode;
     std::thread thread;
     std::atomic<bool> running { false };
+    std::atomic<unsigned> runs { 0 }, applied { 0 };
     ControllerStatus status;
     Cmd queue[kQueue] = {};
     std::atomic<unsigned> head { 0 }, tail { 0 };
@@ -231,6 +266,7 @@ private:
     uint64_t sentChain = 0;
     int sentSel = -2;
     std::vector<float> sent;
+    std::vector<char> unsent;
 
     void push(int index, float v) {
         const unsigned h = head.load(std::memory_order_relaxed);
@@ -247,10 +283,15 @@ private:
     void loop() {
         if (!sleepFor(1500)) return;   // hosts scanning plugins open and close instances quickly
         while (running) {
-            if (!claim()) { status.owner = false; sleepFor(500); continue; }
+            if (!claim()) {
+                if (status.owner) trace(this, "not the owner (owner %p, last ran %p, runs %u)", controllerOwner().load(), lastRunner().load(), runs.load());
+                status.owner = false; sleepFor(500); continue;
+            }
+            if (!status.owner) trace(this, "owner (runs %u)", runs.load());
             status.owner = true;
             if (!connect()) { sleepFor(2000); continue; }
             status.connected = true;
+            trace(this, "connected (runs %u)", runs.load());
             sendAll();
             auto lastPing = std::chrono::steady_clock::now();
             while (running) {
@@ -258,10 +299,18 @@ private:
                 const int n = port.read(buf, sizeof(buf));
                 if (n < 0) break;
                 for (int k = 0; k < n; ++k) {
-                    if (buf[k] == '\n') { handle(rx); rx.clear(); }
+                    if (buf[k] == '\n') { if (rx != "ping") trace(this, "<- %s", rx.c_str()); handle(rx); rx.clear(); }
                     else if (buf[k] != '\r' && rx.size() < 512) rx += buf[k];
                 }
-                if (controllerOwner().load() != this) break;   // a running instance took over
+                if (controllerOwner().load() != this) { trace(this, "taken over"); break; }   // a running instance took over
+                {
+                    static thread_local unsigned lastApplied = 0; static thread_local auto lastLog = std::chrono::steady_clock::now();
+                    const auto t = std::chrono::steady_clock::now();
+                    if (applied != lastApplied || t - lastLog > std::chrono::seconds(5)) {
+                        trace(this, "runs %u, applied %u, queued %u", runs.load(), applied.load(), head.load() - tail.load());
+                        lastApplied = applied; lastLog = t;
+                    }
+                }
                 if (!sendChanges()) break;
                 const auto now = std::chrono::steady_clock::now();
                 if (now - lastPing > std::chrono::seconds(1)) { if (!port.write("ping\n")) break; lastPing = now; }
@@ -324,6 +373,7 @@ private:
         va_list ap; va_start(ap, fmt);
         std::vsnprintf(b, sizeof(b), fmt, ap);
         va_end(ap);
+        trace(this, "-> %s", b);
         return port.write(b);
     }
 
@@ -335,7 +385,9 @@ private:
         port.write(cat);
         sentChain = ~chainCode->load();   // force everything out
         sentSel = -2;
-        sent.assign((size_t)paramCount(), NAN);
+        // "not sent yet" is a flag, not NaN: the plugin builds with -ffast-math, where v == NaN can come out true
+        sent.assign((size_t)paramCount(), 0.f);
+        unsent.assign((size_t)paramCount(), 1);
         sendChanges();
         port.write("end\n");
     }
@@ -357,8 +409,8 @@ private:
         if (sel != sentSel) { if (!line("sel %d\n", sel)) return false; sentSel = sel; }
         for (int i = 0; i < paramCount(); ++i) {
             const float v = vals[i];
-            if (v == sent[(size_t)i]) continue;
-            sent[(size_t)i] = v;
+            if (!unsent[(size_t)i] && v == sent[(size_t)i]) continue;
+            sent[(size_t)i] = v; unsent[(size_t)i] = 0;
             bool ok;
             if (i == kBypass) ok = line("bypass %d\n", v > 0.5f ? 1 : 0);
             else if (slotOf(i) == 0) ok = line("on %d %d\n", pedalOf(i), v > 0.5f ? 1 : 0);

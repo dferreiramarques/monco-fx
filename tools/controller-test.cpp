@@ -2,7 +2,9 @@
 // connects, sends the board, then prints what the footswitches and the phone ask for (Ctrl+C to stop).
 //   controller-test [seconds] [two]   two: first an instance the "host" never runs, then one it runs,
 //                                      which must take the controller over (Studio One keeps such instances)
-// Windows: cl /std:c++17 /EHsc /I dpf/distrho tools/controller-test.cpp plugins/Pedalboard/Engine.cpp
+// Build it with the plugin's float flags (-ffast-math), or it can miss bugs the plugin has:
+//   g++ -std=gnu++17 -O3 -ffast-math -Idpf/distrho tools/controller-test.cpp plugins/Pedalboard/Engine.cpp -o controller-test -static
+//   (MSVC: cl /std:c++17 /EHsc /O2 /fp:fast /I dpf/distrho tools/controller-test.cpp plugins/Pedalboard/Engine.cpp advapi32.lib)
 #include "../plugins/Pedalboard/Controller.hpp"
 #include <cstdio>
 

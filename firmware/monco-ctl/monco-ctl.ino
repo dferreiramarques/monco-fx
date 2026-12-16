@@ -138,12 +138,16 @@ struct Button {
   int pin; bool down = false; bool raw = false; uint32_t changed = 0, pressedAt = 0; bool longFired = false;
   explicit Button(int p) : pin(p) {}
   void begin() { pinMode(pin, INPUT_PULLUP); }
-  // 1 = pressed, 2 = released, 0 = nothing (20 ms debounce)
+  // 1 = pressed, 2 = released, 0 = nothing
+  uint32_t lastPress = 0;
   int poll() {
     const bool r = digitalRead(pin) == LOW;
     if (r != raw) { raw = r; changed = millis(); }
-    if (raw != down && millis() - changed > 20) { down = raw; return down ? 1 : 2; }
-    return 0;
+    if (raw == down || millis() - changed < DEBOUNCE_MS) return 0;
+    if (raw && millis() - lastPress < LOCKOUT_MS) return 0;   // a bounce of the last press
+    down = raw;
+    if (down) lastPress = millis();
+    return down ? 1 : 2;
   }
 };
 Button nav(PIN_NAV), onOff(PIN_ON);
