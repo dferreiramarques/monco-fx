@@ -5,6 +5,7 @@
 import { BleClient } from '@capacitor-community/bluetooth-le';
 
 const KEY = 'monco-ctl-device';
+const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 let ready = null;
 const init = () => ready || (ready = BleClient.initialize({ androidNeverForLocation: true }).then(() =>
   BleClient.setDisplayStrings({ scanning: 'À procura…', cancel: 'Cancelar', availableDevices: 'Controladores', noDeviceFound: 'Nenhum controlador encontrado' }).catch(() => {})));
@@ -24,6 +25,19 @@ class Characteristic {
   }
 }
 
+// Scans up to 5 s for the controller: the remembered one, or any monco-ctl (then it is remembered)
+async function find(id) {
+  let found = null;
+  await BleClient.requestLEScan({ services: [NUS] }, r => {
+    if (!found && (r.device.deviceId === id || (r.device.name || r.localName || '').startsWith('monco'))) found = r.device;
+  });
+  for (let t = 0; t < 50 && !found; ++t) await new Promise(res => setTimeout(res, 100));
+  await BleClient.stopLEScan();
+  if (!found) throw new Error('monco-ctl not found');
+  localStorage.setItem(KEY, JSON.stringify({ id: found.deviceId, name: found.name || 'monco-ctl' }));
+  return found.deviceId;
+}
+
 class Device extends EventTarget {
   constructor(id, name) {
     super();
@@ -31,8 +45,15 @@ class Device extends EventTarget {
     this.gatt = {
       connect: async () => {
         await init();
-        await BleClient.connect(id, () => this.dispatchEvent(new Event('gattserverdisconnected')), { timeout: 8000 });
-        try { await BleClient.requestConnectionPriority(id, 1); } catch (e) {}   // high: snappier knobs
+        const lost = () => this.dispatchEvent(new Event('gattserverdisconnected'));
+        try {
+          await BleClient.connect(this.id, lost, { timeout: 6000 });
+        } catch (e) {
+          // Android often can't reach a device it hasn't seen lately: look for it, then try again
+          this.id = await find(this.id);
+          await BleClient.connect(this.id, lost, { timeout: 8000 });
+        }
+        try { await BleClient.requestConnectionPriority(this.id, 1); } catch (e) {}   // high: snappier knobs
         return { getPrimaryService: async service => ({ getCharacteristic: async c => new Characteristic(this, service, c) }) };
       },
     };

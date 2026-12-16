@@ -44,8 +44,12 @@ void toPhone(const String& s) {
   outbox += s; outbox += '\n';
 }
 
+String pluginVer = "";            // "x.y.z", as the plugin said ("ver plugin x.y.z")
+
 void sendBoard() {
   toPhone(String("link ") + (linked() ? 1 : 0));
+  toPhone("ver fw " FW_VERSION);
+  if (pluginVer.length()) toPhone("ver plugin " + pluginVer);
   if (catalog.length()) toPhone("cat " + catalog);
   String c = "chain ";
   for (int k = 0; k < chainLen; ++k) { if (k) c += ','; c += chain[k]; }
@@ -79,7 +83,7 @@ void handlePhoneLine(const String& l) {
   if (l == "sync") { outbox = ""; sendBoard(); return; }
   // only what the plugin understands goes on to it
   if (l == "next" || l == "prev" || l == "toggle" || l.startsWith("sel ") || l.startsWith("on ") ||
-      l.startsWith("set ") || l.startsWith("bypass ")) toPlugin(l);
+      l.startsWith("set ") || l.startsWith("bypass ") || l.startsWith("latest ")) toPlugin(l);
 }
 
 void readPhone() {
@@ -98,7 +102,8 @@ void handlePluginLine(String& l) {
   lastRx = millis();
   if (!was) toPhone("link 1");
   int p, i, v; float f;
-  if (l == "hello") { toPlugin("monco-ctl 1"); return; }
+  if (l == "hello") { toPlugin("monco-ctl 1"); toPlugin("ver fw " FW_VERSION); toPlugin(String("phone ") + (ble.isConnected() ? 1 : 0)); return; }
+  if (l.startsWith("ver plugin ")) pluginVer = l.substring(11);
   if (l == "ping" || l.startsWith("monco-ctl")) return;
   if (l.startsWith("cat ")) { catalog = l.substring(4); toPhone(l); return; }
   if (l.startsWith("chain")) {
@@ -179,6 +184,15 @@ void loop() {
   pollButtons();
   flushPhone();
   updateLed();
+  // with no phone, keep advertising so the app can come back (a dropped link must not need a reset)
+  static uint32_t lastAdvCheck = 0;
+  if (millis() - lastAdvCheck > 2000) {
+    lastAdvCheck = millis();
+    if (!ble.isConnected() && !BLE.getAdvertising().isAdvertising()) BLE.startAdvertising();
+  }
+  // tell the plugin when the phone comes and goes (its UI shows it)
+  static bool hadPhone = false;
+  if (ble.isConnected() != hadPhone) { hadPhone = !hadPhone; toPlugin(String("phone ") + (hadPhone ? 1 : 0)); }
   static bool wasLinked = false;
   const bool l = linked();
   if (wasLinked && !l) toPhone("link 0");

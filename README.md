@@ -107,6 +107,19 @@ Precisa de um JDK 21 (o do Android Studio: `JAVA_HOME` = `...\Android Studio\jbr
 Para mexer na app sem o controlador, sirva `ctl/` em `localhost` (o Web Bluetooth só funciona em HTTPS ou
 `localhost`).
 
+
+### Versões e atualizações
+
+Cada peça diz a sua versão pela ligação que já existe: o plugin (`PB_VERSION_*` em
+`plugins/Pedalboard/PedalboardShared.hpp`) manda `ver plugin x.y.z` ao ESP; o firmware (`FW_VERSION` em
+`firmware/monco-ctl/config.h`) manda `ver fw x.y.z` ao plugin e ao telemóvel; a app tem `APP_VERSION` em
+`ctl/index.html` (e `versionName` em `android-app/android/app/build.gradle`).
+
+Só a app do telemóvel vai à internet: lê `https://fx.monco.io/versions.json` ao arrancar, mostra um aviso com
+o link do que estiver desatualizado e manda `latest plugin x.y.z` / `latest fw x.y.z` ao ESP, que os passa ao
+plugin; a Pedalboard mostra "Update available" no cabeçalho sem nunca se ligar à rede.
+
+Ao publicar uma versão nova: subir o número no código e em `versions.json` (na raiz do site).
 ## Instalar (Windows)
 
 Na [última release](https://github.com/dferreiramarques/monco-fx/releases/latest):
@@ -132,6 +145,10 @@ make            # nativo (Linux)
 make windows    # cross-compile Windows 64-bit (precisa de mingw-w64)
 make -C plugins/ValveChannel jack   # standalone JACK (Linux) para testar a UI
 ```
+
+No Windows, sem WSL: com o mingw-w64 do [WinLibs](https://winlibs.com) (`winget install BrechtSanders.WinLibs.POSIX.UCRT`)
+e o Git Bash, `tools/build-windows.sh Pedalboard` compila o VST3 e o CLAP para `bin-win/` (o `mingw32-make`
+do Windows põe em minúsculas o nome do formato nas regras do DPF, por isso o script compila esses objetos à parte).
 
 Os binários ficam em `bin/`. No Windows, a pasta `GreenRinger.vst3` vai para
 `C:\Program Files\Common Files\VST3\`.

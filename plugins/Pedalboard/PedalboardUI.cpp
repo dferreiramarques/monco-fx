@@ -2,7 +2,9 @@
 // its name to move it, × takes it off the board (it keeps its settings), the + tile after the last pedal
 // (always there) lists the pedals that are off and puts one back at the end, ⋯ opens every control, the footswitch turns a pedal on and off.
 #include "DistrhoUI.hpp"
+#include "DistrhoPlugin.hpp"   // Plugin, for the controller state (direct access)
 #include "PedalboardShared.hpp"
+#include "ControllerStatus.hpp"
 #include "../common/PedalLook.hpp"
 #include <cmath>
 #include <cstdio>
@@ -41,6 +43,9 @@ public:
             for (int i = 0; i < info->paramCount && i < pb::kSlots - 1; ++i) vals[pb::paramIndex(p, i)] = info->params[i].def;
         }
         chain = pb::parseChain(pb::kDefaultChain);
+        // the footswitch controller's state, straight from the plugin (DISTRHO_PLUGIN_WANT_DIRECT_ACCESS)
+        if (Plugin* plugin = static_cast<Plugin*>(getPluginInstancePointer()))
+            if (pb::HasControllerStatus* h = dynamic_cast<pb::HasControllerStatus*>(plugin)) ctl = &h->controllerStatus();
     }
     ~PedalboardUI() override { delete[] vals; }
 
@@ -51,6 +56,14 @@ protected:
     }
     void stateChanged(const char* key, const char* value) override {
         if (std::strcmp(key, "chain") == 0) { chain = pb::parseChain(value); repaint(); }
+    }
+
+    // the controller changes on its own: repaint when what it shows changes
+    void uiIdle() override {
+        if (!ctl) return;
+        const int now = (ctl->connected ? 1 : 0) | (ctl->phone ? 2 : 0) | (ctl->owner ? 4 : 0) | ((ctl->sel.load() + 1) << 3)
+                      ^ (ctl->latestPlugin * 31) ^ (ctl->latestFirmware * 17) ^ (ctl->firmware * 7);
+        if (now != shownCtl) { shownCtl = now; repaint(); }
     }
 
     void onNanoDisplay() override {
@@ -72,6 +85,7 @@ protected:
             if (knobDrag >= 0) { editParameter(knobDrag, false); knobDrag = -1; repaint(); }
             if (pedalDrag >= 0) {
                 if (dragMoved) { chain = previewChain(); sendChain(); }
+                else if (ctl && ctl->connected) ctl->requestSel = pedalDrag;   // a click on the name: the footswitches act on this pedal
                 pedalDrag = -1; repaint();
             }
             return true;
@@ -138,6 +152,8 @@ protected:
 
 private:
     double fScale;
+    pb::ControllerStatus* ctl = nullptr;
+    int shownCtl = -1;
     int nPedals = 0;
     float* vals = nullptr;
     pb::Chain chain;
@@ -219,6 +235,41 @@ private:
         label(bx + 62, by0 + bh / 2 + 1, "BYPASS", 13, rgba(240, 240, 244));
         addHot(aBypass, -1, pb::kBypass, bx, by0, bw, bh);
         label(W - 146, 35, "IN \xe2\x86\x92 \xe2\x86\x92 OUT", 11, rgba(120, 120, 130), ALIGN_RIGHT | ALIGN_MIDDLE);
+        drawControllerStatus();
+    }
+
+    // monco-ctl: is the footswitch controller there, and the phone behind it
+    void drawControllerStatus() {
+        if (!ctl) return;
+        const float y = 56;
+        const bool on = ctl->connected, owner = ctl->owner;
+
+        // newer releases, as the phone app found them on fx.monco.io (the plugin itself never goes online)
+        char u[160] = "";
+        const int lp = ctl->latestPlugin, lf = ctl->latestFirmware, fw = ctl->firmware;
+        auto ver = [](int v, char* out, size_t cap) { std::snprintf(out, cap, "%d.%d.%d", v / 10000, v / 100 % 100, v % 100); };
+        char a[16], f[16];
+        if (lp > pb::ownVersion()) { ver(lp, a, sizeof a); std::snprintf(u, sizeof u, "Pedalboard %s", a); }
+        if (on && fw && lf > fw) {
+            ver(lf, f, sizeof f);
+            const size_t k = std::strlen(u);
+            std::snprintf(u + k, sizeof u - k, "%smonco-ctl firmware %s", k ? "  \xc2\xb7  " : "", f);
+        }
+
+        beginPath(); circle(216, y, 4);
+        fillColor(on ? rgba(80, 200, 110) : rgba(90, 90, 98)); fill();
+        char b[160];
+        if (on) std::snprintf(b, sizeof b, "monco-ctl connected  \xc2\xb7  phone %s%s", ctl->phone ? "connected" : "not connected",
+                              u[0] ? "" : "  \xc2\xb7  click a pedal's name to put the footswitches on it");   // the hint gives way to an update
+        else if (!owner) std::snprintf(b, sizeof b, "monco-ctl is driven by another Pedalboard instance");
+        else std::snprintf(b, sizeof b, "monco-ctl footswitch controller not found (plug it in by USB)");
+        label(226, y + 1, b, 11, on ? rgba(170, 200, 176) : rgba(120, 120, 130), ALIGN_LEFT | ALIGN_MIDDLE);
+
+        if (u[0]) {
+            char line[220];
+            std::snprintf(line, sizeof line, "Update available: %s  \xe2\x80\x94  fx.monco.io", u);
+            label(W - 24, y + 1, line, 11, rgba(245, 170, 60), ALIGN_RIGHT | ALIGN_MIDDLE);
+        }
     }
 
     void drawRack() {
@@ -296,6 +347,10 @@ private:
         const mfx::PedalInfo* info = mfx::registryInfo(p);
         const Color base = look::pedalColor(info->color), ink = look::ink(base), inkDim = look::inkDim(base);
         const bool isOn = vals[pb::onIndex(p)] > 0.5f, lit = isOn && vals[pb::kBypass] <= 0.5f;
+        if (ctl && ctl->connected && ctl->sel == p) {   // the pedal the footswitches act on
+            beginPath(); roundedRect(x - 4, y - 4, PW + 8, PH + 8, 14);
+            strokeColor(rgba(245, 158, 11)); strokeWidth(2.5f); stroke();
+        }
         look::body(*this, x, y, PW, PH, base);
 
         // × and ⋯

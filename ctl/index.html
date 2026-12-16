@@ -21,6 +21,11 @@
   .panel button:disabled { opacity: .5; }
   .panel .small { margin: 14px 0 0; font-size: 11.5px; }
   .panel a { color: #a0a0aa; }
+  #upd { position: fixed; left: 12px; right: 12px; bottom: 12px; display: none; padding: 10px 14px; border-radius: 10px;
+         background: #1e1e22; border: 1px solid rgba(245,158,11,.5); font-size: 13px; line-height: 1.5; color: #ececf0; }
+  #upd.show { display: block; }
+  #upd a { color: #f59e0b; }
+  #upd button { float: right; border: 0; background: none; color: #a0a0aa; font: inherit; font-size: 18px; line-height: 1; padding: 0 0 0 10px; }
 </style>
 </head>
 <body>
@@ -31,6 +36,7 @@
   <button id="cbtn" type="button">Ligar por Bluetooth</button>
   <p class="small" id="cnote">O Wi-Fi do telemóvel fica livre. · <a href="../privacy.html">Privacidade</a></p>
 </div></div>
+<div id="upd"><button type="button" id="updx" aria-label="Fechar">×</button><span id="updt"></span></div>
 <script>
 'use strict';
 // ---------------------------------------------------------------------------------------------------
@@ -41,6 +47,38 @@
 const NUS = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
 const NUS_RX = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';   // phone -> controller
 const NUS_TX = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';   // controller -> phone
+
+// ---- versions: the newest releases, from fx.monco.io/versions.json ----
+// The phone is the only piece with internet: it compares the app, the firmware and the plugin with the
+// published versions, and tells the controller, which tells the plugin (the plugin never goes online).
+const APP_VERSION = '0.2.0';
+const NATIVE = !!window.Capacitor;          // the Android app (android-app/), not the web page
+let latest = null, fwVer = '', pluginVer = '', updClosed = false;
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let k = 0; k < 3; ++k) if ((x[k] || 0) !== (y[k] || 0)) return (x[k] || 0) > (y[k] || 0); return false; };
+async function checkVersions() {
+  try {
+    const r = await fetch('https://fx.monco.io/versions.json', { cache: 'no-store' });
+    if (r.ok) { latest = await r.json(); tellLatest(); showUpdates(); }
+  } catch (e) {}
+}
+function tellLatest() {
+  if (!latest || ble !== 'on') return;
+  if (latest.plugin) send('latest plugin ' + latest.plugin.version);
+  if (latest.firmware) send('latest fw ' + latest.firmware.version);
+}
+function showUpdates() {
+  if (!latest || updClosed) return;
+  const items = [];
+  const add = (what, have, l) => { if (l && have && newer(l.version, have)) items.push(`<a href="${l.url}" target="_blank" rel="noopener">${what} ${l.version}</a>`); };
+  if (NATIVE) add('App', APP_VERSION, latest.app);
+  add('Pedalboard', pluginVer, latest.plugin);
+  add('Firmware monco-ctl', fwVer, latest.firmware);
+  document.getElementById('updt').innerHTML = items.length ? 'Atualização disponível: ' + items.join(' · ') : '';
+  document.getElementById('upd').classList.toggle('show', items.length > 0);
+}
+document.getElementById('updx').onclick = () => { updClosed = true; document.getElementById('upd').classList.remove('show'); };
+checkVersions();
 
 // ---- the board ----
 let cat = null, chain = [], sel = -1, on = [], vals = [], bypass = false, link = false;
@@ -131,6 +169,10 @@ function line(l) {
   const a = rest.split(' ');
   switch (cmd) {
     case 'link': link = a[0] === '1'; break;
+    case 'ver':
+      if (a[0] === 'fw') fwVer = a[1]; else if (a[0] === 'plugin') pluginVer = a[1];
+      showUpdates(); break;
+    case 'end': tellLatest(); break;
     case 'cat':
       try {
         cat = JSON.parse(rest);

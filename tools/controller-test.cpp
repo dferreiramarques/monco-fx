@@ -26,6 +26,7 @@ int main(int argc, char** argv) {
         }
     }
     c.stop();
+    { pb::ControllerStatus& s = c.getStatus(); std::printf("status: phone %d, firmware %d, latest plugin %d, latest fw %d\n", (int)s.phone, s.firmware.load(), s.latestPlugin.load(), s.latestFirmware.load()); }
     std::printf(was ? "ok\n" : "never connected\n");
     return was ? 0 : 1;
 }

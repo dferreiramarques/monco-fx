@@ -17,6 +17,12 @@
 
 namespace pb {
 
+// The Pedalboard's version: getVersion() and what the controller and the phone app are told
+#define PB_VERSION_MAJOR 0
+#define PB_VERSION_MINOR 2
+#define PB_VERSION_PATCH 0
+#define PB_VERSION_STRING "0.2.0"
+
 static const int kSlots = 16;        // On + up to 15 engine parameters per pedal
 static const int kMaxPedals = 15;    // the chain travels to the audio thread as 15 nibbles
 static const int kBypass = 0;

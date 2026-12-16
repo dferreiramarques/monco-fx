@@ -13,7 +13,8 @@
 #define DISTRHO_UI_DEFAULT_HEIGHT    420
 #define DISTRHO_PLUGIN_IS_RT_SAFE    1
 #define DISTRHO_PLUGIN_WANT_STATE    1
-#define DISTRHO_PLUGIN_WANT_PARAMETER_VALUE_CHANGE_REQUEST 1   // the footswitch controller changes parameters
+#define DISTRHO_PLUGIN_WANT_PARAMETER_VALUE_CHANGE_REQUEST 1
+#define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS 1   // the UI shows the controller's state (ControllerStatus.hpp)   // the footswitch controller changes parameters
 #define DISTRHO_PLUGIN_NUM_INPUTS    2
 #define DISTRHO_PLUGIN_NUM_OUTPUTS   2
 #define DISTRHO_PLUGIN_VST3_CATEGORIES "Fx|Distortion|Dynamics|Reverb"

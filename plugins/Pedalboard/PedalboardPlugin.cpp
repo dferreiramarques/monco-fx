@@ -12,7 +12,7 @@
 
 START_NAMESPACE_DISTRHO
 
-class PedalboardPlugin : public Plugin {
+class PedalboardPlugin : public Plugin, public pb::HasControllerStatus {
 public:
     PedalboardPlugin() : Plugin(pb::paramCount(), 0, 1) {
         nPedals = pb::pedalCount();
@@ -40,13 +40,16 @@ public:
         delete[] vals;
     }
 
+public:
+    pb::ControllerStatus& controllerStatus() override { return controller->getStatus(); }
+
 protected:
     const char* getLabel() const override { return "Pedalboard"; }
     const char* getDescription() const override { return "Every monco-fx pedal on one board: choose the order, take pedals off and put them back, as in Kerf"; }
     const char* getMaker() const override { return "monco"; }
     const char* getHomePage() const override { return "https://github.com/dferreiramarques/monco-fx"; }
     const char* getLicense() const override { return "MIT"; }
-    uint32_t getVersion() const override { return d_version(0, 1, 0); }
+    uint32_t getVersion() const override { return d_version(PB_VERSION_MAJOR, PB_VERSION_MINOR, PB_VERSION_PATCH); }
 
     void initParameter(uint32_t index, Parameter& p) override {
         if (index == pb::kBypass) { p.initDesignation(kParameterDesignationBypass); return; }

@@ -8,14 +8,16 @@
 // audio thread through a small queue (the plugin applies it in run() and tells the host).
 //
 // Lines, plugin -> controller:
-//   monco-ctl 1 | cat <catalogue JSON> | chain 0,3,1 | sel p | on p 0|1 | val p i v | bypass 0|1 | end | ping
+//   monco-ctl 1 | ver plugin x.y.z | cat <catalogue JSON> | chain 0,3,1 | sel p | on p 0|1 | val p i v | bypass 0|1 | end | ping
 // Lines, controller -> plugin:
-//   hello | next | prev | sel p | toggle | on p 0|1 | set p i v | bypass 0|1
+//   hello | next | prev | sel p | toggle | on p 0|1 | set p i v | bypass 0|1 | phone 0|1
+//   ver fw x.y.z | latest plugin x.y.z | latest fw x.y.z   (the newest releases, as the phone app found them)
 // p is the pedal's registry index (its place in the catalogue), i the engine parameter index.
 //
 // Only one Pedalboard instance drives the controller at a time; the others wait their turn.
 #pragma once
 #include "PedalboardShared.hpp"
+#include "ControllerStatus.hpp"
 #include "../../engine/monco_fx.h"
 #include <atomic>
 #include <chrono>
@@ -185,7 +187,8 @@ public:
         controllerOwner().compare_exchange_strong(me, nullptr);
     }
 
-    bool isConnected() const { return connected.load(); }
+    bool isConnected() const { return status.connected.load(); }
+    ControllerStatus& getStatus() { return status; }
 
     // Audio thread: the next parameter change the controller asked for
     bool pop(Cmd& c) {
@@ -201,7 +204,8 @@ private:
     const float* vals;
     const std::atomic<uint64_t>* chainCode;
     std::thread thread;
-    std::atomic<bool> running { false }, connected { false };
+    std::atomic<bool> running { false };
+    ControllerStatus status;
     Cmd queue[kQueue] = {};
     std::atomic<unsigned> head { 0 }, tail { 0 };
 
@@ -229,9 +233,10 @@ private:
         if (!sleepFor(1500)) return;   // hosts scanning plugins open and close instances quickly
         while (running) {
             void* none = nullptr;
-            if (controllerOwner().load() != this && !controllerOwner().compare_exchange_strong(none, this)) { sleepFor(1000); continue; }
+            if (controllerOwner().load() != this && !controllerOwner().compare_exchange_strong(none, this)) { status.owner = false; sleepFor(1000); continue; }
+            status.owner = true;
             if (!connect()) { sleepFor(2000); continue; }
-            connected = true;
+            status.connected = true;
             sendAll();
             auto lastPing = std::chrono::steady_clock::now();
             while (running) {
@@ -246,7 +251,7 @@ private:
                 const auto now = std::chrono::steady_clock::now();
                 if (now - lastPing > std::chrono::seconds(1)) { if (!port.write("ping\n")) break; lastPing = now; }
             }
-            connected = false;
+            status.connected = false; status.phone = false;
             port.close();
         }
         port.close();
@@ -264,12 +269,15 @@ private:
                     char buf[256];
                     const int n = port.read(buf, sizeof(buf));
                     if (n < 0) break;
-                    for (int k = 0; k < n; ++k) {
+                    bool found = false;
+                    for (int k = 0; k < n; ++k) {   // lines after the answer (ver fw, phone) are handled too
                         if (buf[k] == '\n') {
-                            if (rx.compare(0, 9, "monco-ctl") == 0) { rx.clear(); return true; }
+                            if (found) handle(rx);
+                            else if (rx.compare(0, 9, "monco-ctl") == 0) found = true;
                             rx.clear();
                         } else if (buf[k] != '\r' && rx.size() < 256) rx += buf[k];
                     }
+                    if (found) return true;
                 }
             }
             port.close();
@@ -293,6 +301,7 @@ private:
     }
 
     void sendAll() {
+        port.write("ver plugin " PB_VERSION_STRING "\n");
         std::string cat = "cat ";
         for (const char* s = mfx_catalog_json(); *s; ++s) if (*s != '\n' && *s != '\r') cat += *s;
         cat += '\n';
@@ -307,7 +316,10 @@ private:
     bool sendChanges() {
         const uint64_t code = chainCode->load();
         const Chain c = decodeChain(code);
+        const int asked = status.requestSel.exchange(-1);   // a click on a pedal in the UI
+        if (asked >= 0 && c.has(asked)) sel = asked;
         fixSel(c);
+        status.sel = sel;
         if (code != sentChain) {
             std::string s = "chain ";
             for (int k = 0; k < c.n; ++k) { if (k) s += ','; s += std::to_string((int)c.order[k]); }
@@ -352,6 +364,13 @@ private:
             push(paramIndex(p, i), v < q.min ? q.min : v > q.max ? q.max : v);
         }
         else if (std::sscanf(s, "bypass %f", &v) == 1) push(kBypass, v > 0.5f ? 1.f : 0.f);
+        else if (std::sscanf(s, "phone %d", &p) == 1) status.phone = p != 0;
+        else {
+            int a = 0, b = 0, c = 0;
+            if (std::sscanf(s, "ver fw %d.%d.%d", &a, &b, &c) == 3) status.firmware = packVersion(a, b, c);
+            else if (std::sscanf(s, "latest plugin %d.%d.%d", &a, &b, &c) == 3) status.latestPlugin = packVersion(a, b, c);
+            else if (std::sscanf(s, "latest fw %d.%d.%d", &a, &b, &c) == 3) status.latestFirmware = packVersion(a, b, c);
+        }
     }
 };
 

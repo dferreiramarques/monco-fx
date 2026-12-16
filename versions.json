@@ -1,0 +1,5 @@
+{
+  "app": { "version": "0.2.0", "url": "https://fx.monco.io/ctl/monco-ctl.apk" },
+  "plugin": { "version": "0.2.0", "url": "https://github.com/dferreiramarques/monco-fx/releases/latest" },
+  "firmware": { "version": "0.2.0", "url": "https://github.com/dferreiramarques/monco-fx#controlador-de-pé-esp32-c3--s3" }
+}

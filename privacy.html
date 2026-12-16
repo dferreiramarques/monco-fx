@@ -90,7 +90,7 @@
     </ul>
 
     <h2>Footswitch controller</h2>
-    <p>The Pedalboard looks for the optional monco-ctl controller (an ESP32 board) on your computer's USB serial ports and talks to it only over that cable: which pedals are on the board, their settings, and the buttons you press. The monco ctl phone app (on this site, under /ctl/) talks to the controller only over Bluetooth; it sends nothing anywhere else, has no account or analytics, and keeps only a copy of itself in your browser so it works offline.</p>
+    <p>The Pedalboard looks for the optional monco-ctl controller (an ESP32 board) on your computer's USB serial ports and talks to it only over that cable: which pedals are on the board, their settings, and the buttons you press. The monco ctl phone app (on this site, under /ctl/) talks to the controller only over Bluetooth. To tell you about new releases, it reads one file from this site, <code>fx.monco.io/versions.json</code>, each time it starts (a plain request that sends nothing about you; GitHub Pages sees it as it sees any page visit), and passes the newest version numbers to the controller, so the Pedalboard can show them without going online itself. It sends nothing else anywhere, has no account or analytics, and keeps only a copy of itself in your browser so it works offline.</p>
 
     <h2>Installer</h2>
     <p>The Windows installer copies the plugins you choose into the standard plugin folders, copies the licence and notices into <code>C:\Program Files\monco-fx</code>, and registers the uninstaller in Windows' installed apps. It downloads nothing and sends nothing. The uninstaller removes those files and that registry entry.</p>

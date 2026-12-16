@@ -9,3 +9,5 @@ tools/**/guitar
 tools/**/sine
 tools/**/wear
 release/
+bin-win/
+build-win/
