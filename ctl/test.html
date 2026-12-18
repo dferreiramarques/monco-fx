@@ -89,7 +89,7 @@
 // and moves it with the buttons, so the LED on GPIO 6 follows the selected pedal.
 const $ = id => document.getElementById(id);
 const names = ['Drive', 'Delay', 'Reverb'];
-let port, reader, writer, keep, pinger;
+let port, reader, writer, keep, pinger, heard = false, answered = false;
 let board = { sel: 0, on: [true, false, true] };
 const counts = { next: 0, prev: 0, toggle: 0 };
 
@@ -136,7 +136,9 @@ async function sendBoard() {
 async function handle(l) {
   if (!l) return;
   log('← ' + l, 'in');
-  if (l === 'hello') { await sendBoard(); return; }
+  heard = true;
+  if (l === 'hello') { await send('hello'); return; }
+  if (l.startsWith('monco-ctl')) { answered = true; await sendBoard(); render(); return; }
   if (l === 'next' || l === 'prev') {
     counts[l]++; flash('navDot');
     board.sel = (board.sel + (l === 'next' ? 1 : names.length - 1)) % names.length;
@@ -171,9 +173,16 @@ $('connect').onclick = async () => {
   $('status').textContent = 'Ligado · à espera do ESP…';
   $('connect').disabled = true; ['disconnect', 'ledOn', 'ledOff'].forEach(id => $(id).disabled = false);
   render();
-  await send('hello');
-  await sendBoard();
-  pinger = setInterval(() => send('ping').catch(() => {}), 1000);   // the ESP drops the link after 3 s of silence
+  heard = answered = false;
+  const opened = Date.now();
+  // say hello until the ESP answers (it may still be starting); ping so it keeps the link (it drops it after 3 s of silence)
+  pinger = setInterval(() => {
+    if (!answered) {
+      send('hello').catch(() => {});
+      if (!heard && Date.now() - opened > 6000)
+        $('status').innerHTML = '<span class="err">O ESP não diz nada. Pode estar em modo de gravação: carrega em RST no ESP (ou desliga e volta a ligar o USB) e liga outra vez.</span>';
+    } else send('ping').catch(() => {});
+  }, 1000);
   keep = true;
   let buf = '';
   while (keep && port.readable) {
