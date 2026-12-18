@@ -5,6 +5,7 @@
 //   Button ON  (GPIO 5 to GND): turns the selected pedal on and off
 //   Phone: the monco ctl web app (https://fx.monco.io/ctl/, Chrome on Android)
 //          connects over Bluetooth LE and shows the selected pedal with all its controls. Wi-Fi stays free.
+//   LED on PIN_LED (GPIO 6, see config.h): lit = selected pedal on, slow blink = no plugin.
 //   RGB LED (if the board has one): green = selected pedal on, red = off, blue blink = no plugin.
 //
 // Plugin <-> controller: the native USB serial port; the plugin finds it by itself. The line protocol
@@ -163,10 +164,13 @@ void pollButtons() {
 
 // ---- LED ---------------------------------------------------------------------------------------------
 void updateLed() {
-#ifdef RGB_BUILTIN
   static uint32_t last = 0;
   if (millis() - last < 50) return;
   last = millis();
+#if PIN_LED >= 0
+  digitalWrite(PIN_LED, !linked() ? (millis() / 400) % 2 : (sel >= 0 && !bypass && pedalOn[sel]) ? HIGH : LOW);
+#endif
+#ifdef RGB_BUILTIN
   if (!linked()) { const bool b = (millis() / 400) % 2; rgbLedWrite(RGB_BUILTIN, 0, 0, b ? 24 : 0); return; }
   if (sel < 0) { rgbLedWrite(RGB_BUILTIN, 0, 0, 0); return; }
   if (bypass) { rgbLedWrite(RGB_BUILTIN, 24, 16, 0); return; }
@@ -179,6 +183,9 @@ void setup() {
   Serial.setRxBufferSize(16384);   // the catalogue arrives in one line
   Serial.begin(115200);
   nav.begin(); onOff.begin();
+#if PIN_LED >= 0
+  pinMode(PIN_LED, OUTPUT);
+#endif
   ble.begin(BLE_NAME);
 }
 

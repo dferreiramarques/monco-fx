@@ -4,6 +4,9 @@
 // Footswitches: each one between the pin and GND (the internal pull-ups are used)
 #define PIN_NAV 4            // press = next pedal, hold = previous pedal
 #define PIN_ON  5            // selected pedal on/off
+// Status LED: pin -> 220-330 ohm resistor -> LED anode (long leg), cathode (short leg) -> GND.
+// Lit = selected pedal on; dark = off; slow blink = no plugin. -1 = no LED.
+#define PIN_LED 6
 #define LONG_PRESS_MS 600
 #define DEBOUNCE_MS   50   // a contact must hold this long to count
 #define LOCKOUT_MS   250   // after a press, ignore the switch this long (wires and worn switches bounce)

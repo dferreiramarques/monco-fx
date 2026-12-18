@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>monco-ctl · teste de pinos</title>
+<style>
+  :root { --bg:#161619; --card:#1f1f24; --line:#2e2e35; --fg:#ececf1; --dim:#9a9aa6; --ok:#22c55e; --off:#3a3a42; --warn:#f59e0b; --bad:#ef4444; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f6f6f8; --card:#ffffff; --line:#dedee4; --fg:#18181b; --dim:#62626e; --ok:#16a34a; --off:#d4d4da; --warn:#d97706; --bad:#dc2626; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:760px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { color:var(--dim); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { color:var(--dim); }
+  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  @media (max-width:600px) { .grid { grid-template-columns:1fr; } }
+  .pin { text-align:center; padding:16px 8px; border:1px solid var(--line); border-radius:12px; }
+  .pin b { display:block; font-size:13px; color:var(--dim); font-weight:500; }
+  .pin .name { font-size:16px; font-weight:600; margin:2px 0 12px; }
+  .dot { width:44px; height:44px; border-radius:50%; margin:0 auto 10px; background:var(--off); transition:background .08s; }
+  .dot.ok { background:var(--ok); }
+  .dot.warn { background:var(--warn); }
+  .pin .count { color:var(--dim); font-size:13px; }
+  .pedals { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .pedal { padding:6px 12px; border-radius:8px; border:1px solid var(--line); color:var(--dim); }
+  .pedal.sel { border-color:var(--warn); color:var(--fg); }
+  .pedal.on::before { content:"● "; color:var(--ok); }
+  .pedal:not(.on)::before { content:"○ "; }
+  #log { font:12px/1.5 ui-monospace, monospace; height:200px; overflow:auto; white-space:pre-wrap; color:var(--dim); margin:0; }
+  #log .in { color:var(--fg); }
+  .hint { color:var(--dim); font-size:13px; margin:8px 0 0; }
+  .err { color:var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>monco-ctl · teste de pinos</h1>
+  <p class="sub">Liga o ESP por USB, fecha o DAW (a porta só pode ter um dono) e abre esta página no Chrome ou Edge do PC.</p>
+
+  <div class="card">
+    <div class="row">
+      <button id="connect">Ligar ao ESP</button>
+      <button id="disconnect" disabled>Desligar</button>
+      <span id="status">Desligado</span>
+    </div>
+    <p class="hint" id="support"></p>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <div class="pin">
+        <b>GPIO 4</b><div class="name">Pedal ◀ ▶</div>
+        <div class="dot" id="navDot"></div>
+        <div class="count">toque: <span id="nNext">0</span> · segurar: <span id="nPrev">0</span></div>
+      </div>
+      <div class="pin">
+        <b>GPIO 5</b><div class="name">On / off</div>
+        <div class="dot" id="onDot"></div>
+        <div class="count">toques: <span id="nToggle">0</span></div>
+      </div>
+      <div class="pin">
+        <b>GPIO 6</b><div class="name">LED</div>
+        <div class="dot" id="ledDot"></div>
+        <div class="count" id="ledText">—</div>
+      </div>
+    </div>
+    <p class="hint">Cada botão acende a verde durante um momento quando o ESP o reporta. O círculo do LED mostra o que o LED verdadeiro deve estar a fazer: se não bater certo, vê a ligação do GPIO 6, a resistência e o sentido do LED.</p>
+    <div class="pedals" id="pedals"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="ledOn" disabled>LED aceso</button>
+      <button id="ledOff" disabled>LED apagado</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><b>Linhas</b><button id="clear">Limpar</button></div>
+    <pre id="log"></pre>
+  </div>
+</main>
+<script>
+// The page plays the plugin: it answers the ESP over USB serial, keeps a pretend board of three pedals
+// and moves it with the buttons, so the LED on GPIO 6 follows the selected pedal.
+const $ = id => document.getElementById(id);
+const names = ['Drive', 'Delay', 'Reverb'];
+let port, reader, writer, keep, pinger;
+let board = { sel: 0, on: [true, false, true] };
+const counts = { next: 0, prev: 0, toggle: 0 };
+
+if (!('serial' in navigator)) {
+  $('support').innerHTML = '<span class="err">Este browser não tem Web Serial. Usa o Chrome ou o Edge num PC.</span>';
+  $('connect').disabled = true;
+}
+
+function log(s, cls) {
+  const l = $('log'), el = document.createElement('span');
+  el.className = cls || ''; el.textContent = s + '\n'; l.appendChild(el);
+  while (l.childNodes.length > 400) l.removeChild(l.firstChild);
+  l.scrollTop = l.scrollHeight;
+}
+
+async function send(s) {
+  if (!writer) return;
+  await writer.write(new TextEncoder().encode(s + '\n'));
+  if (s !== 'ping') log('→ ' + s);
+}
+
+function render() {
+  $('pedals').innerHTML = names.map((n, i) =>
+    `<span class="pedal${i === board.sel ? ' sel' : ''}${board.on[i] ? ' on' : ''}">${n}</span>`).join('');
+  const lit = !!writer && board.on[board.sel];
+  $('ledDot').className = 'dot' + (lit ? ' ok' : '');
+  $('ledText').textContent = !writer ? '—' : lit ? 'deve estar aceso' : 'deve estar apagado';
+  $('nNext').textContent = counts.next; $('nPrev').textContent = counts.prev; $('nToggle').textContent = counts.toggle;
+}
+
+function flash(id) {
+  const d = $(id); d.classList.add('ok');
+  clearTimeout(d._t); d._t = setTimeout(() => d.classList.remove('ok'), 250);
+}
+
+async function sendBoard() {
+  await send('chain 0,1,2');
+  await send('sel ' + board.sel);
+  for (let i = 0; i < names.length; i++) await send(`on ${i} ${board.on[i] ? 1 : 0}`);
+  await send('bypass 0');
+  await send('end');
+}
+
+async function handle(l) {
+  if (!l) return;
+  log('← ' + l, 'in');
+  if (l === 'hello') { await sendBoard(); return; }
+  if (l === 'next' || l === 'prev') {
+    counts[l]++; flash('navDot');
+    board.sel = (board.sel + (l === 'next' ? 1 : names.length - 1)) % names.length;
+    await send('sel ' + board.sel);
+  } else if (l === 'toggle') {
+    counts.toggle++; flash('onDot');
+    board.on[board.sel] = !board.on[board.sel];
+    await send(`on ${board.sel} ${board.on[board.sel] ? 1 : 0}`);
+  } else if (l.startsWith('ver fw')) {
+    $('status').textContent = 'Ligado · firmware ' + l.slice(7);
+  }
+  render();
+}
+
+async function setLed(lit) {
+  board.on[board.sel] = lit;
+  await send(`on ${board.sel} ${lit ? 1 : 0}`);
+  render();
+}
+
+$('connect').onclick = async () => {
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    // DTR/RTS high would hold the ESP in reset or the bootloader
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+  } catch (e) {
+    $('status').innerHTML = `<span class="err">${e.message.includes('open') ? 'A porta está ocupada: fecha o DAW e outros monitores série.' : e.message}</span>`;
+    port = null; return;
+  }
+  writer = port.writable.getWriter();
+  $('status').textContent = 'Ligado · à espera do ESP…';
+  $('connect').disabled = true; ['disconnect', 'ledOn', 'ledOff'].forEach(id => $(id).disabled = false);
+  render();
+  await send('hello');
+  await sendBoard();
+  pinger = setInterval(() => send('ping').catch(() => {}), 1000);   // the ESP drops the link after 3 s of silence
+  keep = true;
+  let buf = '';
+  while (keep && port.readable) {
+    reader = port.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += new TextDecoder().decode(value);
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); await handle(l); }
+      }
+    } catch (e) { log('erro: ' + e.message, 'err'); break; }
+    finally { reader.releaseLock(); }
+  }
+  await closePort();
+};
+
+async function closePort() {
+  keep = false; clearInterval(pinger);
+  try { if (reader) await reader.cancel(); } catch {}
+  try { if (writer) { writer.releaseLock(); } } catch {}
+  writer = null;
+  try { if (port) await port.close(); } catch {}
+  port = null;
+  $('status').textContent = 'Desligado';
+  $('connect').disabled = !('serial' in navigator); ['disconnect', 'ledOn', 'ledOff'].forEach(id => $(id).disabled = true);
+  render();
+}
+
+$('disconnect').onclick = closePort;
+$('ledOn').onclick = () => setLed(true);
+$('ledOff').onclick = () => setLed(false);
+$('clear').onclick = () => $('log').textContent = '';
+render();
+</script>
+</body>
