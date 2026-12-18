@@ -4,6 +4,7 @@
 // Footswitches: each one between the pin and GND (the internal pull-ups are used)
 #define PIN_NAV 4            // press = next pedal, hold = previous pedal
 #define PIN_ON  5            // selected pedal on/off
+#define ON_LATCHING 1        // 1 = the on/off switch latches (stays closed/open): every flip toggles. 0 = momentary
 // Status LED: pin -> 220-330 ohm resistor -> LED anode (long leg), cathode (short leg) -> GND.
 // Lit = selected pedal on; dark = off; slow blink = no plugin. -1 = no LED.
 #define PIN_LED 6

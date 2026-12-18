@@ -2,7 +2,7 @@
 // (any ESP32 with a native USB port and Bluetooth LE).
 //
 //   Button NAV (GPIO 4 to GND): press = next pedal (right), hold 0.6 s = previous pedal (left)
-//   Button ON  (GPIO 5 to GND): turns the selected pedal on and off
+//   Button ON  (GPIO 5 to GND): turns the selected pedal on and off (latching switch: every flip; see ON_LATCHING)
 //   Phone: the monco ctl web app (https://fx.monco.io/ctl/, Chrome on Android)
 //          connects over Bluetooth LE and shows the selected pedal with all its controls. Wi-Fi stays free.
 //   LED on PIN_LED (GPIO 6, see config.h): lit = selected pedal on, slow blink = no plugin.
@@ -138,7 +138,8 @@ void readPlugin() {
 struct Button {
   int pin; bool down = false; bool raw = false; uint32_t changed = 0, pressedAt = 0; bool longFired = false;
   explicit Button(int p) : pin(p) {}
-  void begin() { pinMode(pin, INPUT_PULLUP); }
+  // a switch already closed at power-up is where it rests, not a press
+  void begin() { pinMode(pin, INPUT_PULLUP); delay(5); raw = down = digitalRead(pin) == LOW; }
   // 1 = pressed, 2 = released, 0 = nothing
   uint32_t lastPress = 0;
   int poll() {
@@ -159,7 +160,8 @@ void pollButtons() {
     case 2: if (!nav.longFired) toPlugin("next"); break;
   }
   if (nav.down && !nav.longFired && millis() - nav.pressedAt >= LONG_PRESS_MS) { nav.longFired = true; toPlugin("prev"); }
-  if (onOff.poll() == 1) toPlugin("toggle");
+  const int e = onOff.poll();
+  if (e == 1 || (ON_LATCHING && e == 2)) toPlugin("toggle");   // a latching switch toggles on every flip
 }
 
 // ---- LED ---------------------------------------------------------------------------------------------
