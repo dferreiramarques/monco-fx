@@ -166,12 +166,15 @@ struct Button {
 Button nav(PIN_NAV), onOff(PIN_ON);
 
 void pollButtons() {
+  // "sw nav|on 1|0": the bare presses and releases, for apps that want them (Resona: on = Ctrl held, nav = AltGr).
+  // The plugin ignores them and keeps using next, prev and toggle.
   switch (nav.poll()) {
-    case 1: nav.pressedAt = millis(); nav.longFired = false; break;
-    case 2: if (!nav.longFired) toPlugin("next"); break;
+    case 1: nav.pressedAt = millis(); nav.longFired = false; toPlugin("sw nav 1"); break;
+    case 2: toPlugin("sw nav 0"); if (!nav.longFired) toPlugin("next"); break;
   }
   if (nav.down && !nav.longFired && millis() - nav.pressedAt >= LONG_PRESS_MS) { nav.longFired = true; toPlugin("prev"); }
   const int e = onOff.poll();
+  if (e) toPlugin(e == 1 ? "sw on 1" : "sw on 0");
   if (e == 1 || (ON_LATCHING && e == 2)) toPlugin("toggle");   // a latching switch toggles on every flip
 }
 
