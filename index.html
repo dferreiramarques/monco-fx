@@ -153,7 +153,7 @@
   <div class="wrap">
     <div class="eyebrow">Free · open source · MIT</div>
     <h1>Real circuits, rebuilt as plugins.</h1>
-    <p class="lead">monco-fx models audio hardware stage by stage, from the schematic: a fuzz pedal's diodes, a valve preamp's coupling caps, a guitar amp's tone stack. Each model ships as a plugin for your DAW, and the same C++ core will run inside Kerf and other monco apps.</p>
+    <p class="lead">monco-fx models audio hardware stage by stage, from the schematic: a fuzz pedal's diodes, a valve preamp's coupling caps, a guitar amp's tone stack. Each model ships as a plugin for your DAW, and the same C++ core will run inside Kerf and other monco apps. <a href="#controller">monco-ctl</a>, an open ESP32 footswitch, drives the Pedalboard from the floor and from your phone.</p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/dferreiramarques/monco-fx/releases/latest/download/monco-fx-setup-windows-x64.exe">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
@@ -301,8 +301,9 @@
         Download the Android app (.apk)
       </a>
       <a class="btn ghost" href="ctl/">Open the web app</a>
+      <a class="btn ghost" href="https://github.com/dferreiramarques/monco-fx/tree/main/firmware/monco-ctl">Firmware and 3D files</a>
     </div>
-    <p class="note">Android only: open the <code>.apk</code> on your phone and allow installing from that source when Android asks (it isn't on Google Play yet). The web app works in Chrome for Android without installing anything. Needs the Pedalboard 0.4.0 or newer. The controller firmware and how to wire the footswitches are in the <a href="https://github.com/dferreiramarques/monco-fx#controlador-de-pé-esp32-c3--s3">README</a>.</p>
+    <p class="note">Android only: open the <code>.apk</code> on your phone and allow installing from that source when Android asks (it isn't on Google Play yet). The web app works in Chrome for Android without installing anything. Needs the Pedalboard 0.4.0 or newer. Build your own: the firmware and the case's 3D files are in <a href="https://github.com/dferreiramarques/monco-fx/tree/main/firmware/monco-ctl">firmware/monco-ctl</a> on GitHub, and the <a href="https://github.com/dferreiramarques/monco-fx#controlador-de-pé-esp32-c3--s3">README</a> shows how to wire the footswitches and the LED (GPIO 4, 5 and 6).</p>
   </div>
 </section>
 
@@ -405,7 +406,7 @@ PLUGINS.push(...[
 
 const NEXT = [
   { title: 'In Kerf', text: 'The same effects inside the Kerf sampler, on the master and per slice, in the browser and on desktop.' },
-  { title: 'Bluetooth footswitch', text: 'An ESP32 BLE-MIDI controller to switch pedals on and off, in Kerf and in the pedalboard.' },
+  { title: 'More models', text: 'New pedals and amps, each from its schematic, and every one of them also on the Pedalboard.' },
 ];
 // ---------------------------------------------------------------------------------------------
 
@@ -447,7 +448,7 @@ document.getElementById('catalog').innerHTML = PLUGINS.map((p, i) => `
 
 document.getElementById('soon').innerHTML = NEXT.map(n => `<article><h3>${esc(n.title)}</h3><p>${esc(n.text)}</p></article>`).join('');
 document.getElementById('facts').innerHTML = [
-  [PLUGINS.length, 'plugins so far'], ['VST3 · CLAP', 'plus VST2, Windows x64'], ['MIT', 'free and open source'], ['C++', 'one core, no dependencies'],
+  [PLUGINS.length, 'plugins so far'], ['VST3 · CLAP', 'plus VST2, Windows x64'], ['C++', 'one core, no dependencies'], ['monco-ctl', 'open footswitch + phone controller'],
 ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
 document.getElementById('hero-meta').textContent = PLUGINS.map(p => p.name).join(' · ');
 

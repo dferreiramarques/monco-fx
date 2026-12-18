@@ -64,7 +64,18 @@ footswitches, e `ctl/` é a app do telemóvel que fala com ele por Bluetooth.
   arrasta um knob para cima ou para baixo (dois toques voltam ao valor de origem), o footswitch liga e
   desliga, e o Bypass é o da pedalboard toda. O Wi-Fi do telemóvel fica livre. O Safari não tem Web
   Bluetooth, por isso no iPhone não funciona.
-- **LED RGB** da placa: verde = pedal selecionado ligado, vermelho = desligado, azul a piscar = sem plugin
+- **LED** (GPIO 6 → resistência de 220–330 Ω → LED → GND): aceso = pedal selecionado ligado, apagado =
+  desligado, a piscar devagar = sem plugin. Se a placa tiver LED RGB, esse também mostra: verde = ligado,
+  vermelho = desligado, azul a piscar = sem plugin
+- **Interruptor fixo**: com `ON_LATCHING 1` em `config.h`, cada mudança do interruptor do GPIO 5 (fechar ou
+  abrir) liga ou desliga o pedal; por omissão é um botão de pressão
+- **RESONA**: o mesmo controlador faz a pergunta e resposta do [RESONA](https://resona.monco.io/): o
+  pedal do GPIO 4 é o AltGr (ouvir e responder), o do GPIO 5 é o Ctrl (segurar para gravar uma amostra) e o
+  LED acende enquanto o RESONA ouve. O ESP manda as linhas `sw nav|on 1|0` a cada toque e largar; o plugin
+  ignora-as
+- **Testar os pinos**: <https://fx.monco.io/ctl/test.html> (Chrome ou Edge no PC, com o DAW fechado) mostra
+  cada toque e liga e desliga o LED
+- **Caixa**: os ficheiros 3D da caixa e dos botões ficam em `firmware/monco-ctl/`, ao lado do firmware
 
 O plugin encontra o controlador sozinho pela porta USB nativa do ESP32 (num S3 com duas portas, a marcada **USB**, não a UART): uma
 thread procura portas USB CDC, diz `hello` e espera `monco-ctl 1`. Funciona em qualquer DAW, sem MIDI, e
