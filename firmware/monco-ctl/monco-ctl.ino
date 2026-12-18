@@ -97,13 +97,24 @@ void readPhone() {
 }
 
 // ---- plugin (USB serial) -----------------------------------------------------------------------------
+String bootInfo() {
+  static const char* names[] = {"unknown", "power-on", "ext", "software", "panic", "int-wdt", "task-wdt", "wdt",
+                                "deep-sleep", "brownout", "sdio", "usb", "jtag", "efuse", "pwr-glitch", "cpu-lockup"};
+  const int r = (int)esp_reset_reason();
+  return String("boot ") + (r >= 0 && r < 16 ? names[r] : "?") + " up " + (millis() / 1000) + "s heap " + ESP.getFreeHeap();
+}
+
 String rx;
 void handlePluginLine(String& l) {
   const bool was = linked();
   lastRx = millis();
   if (!was) toPhone("link 1");
   int p, i, v; float f;
-  if (l == "hello") { toPlugin("monco-ctl 1"); toPlugin("ver fw " FW_VERSION); toPlugin(String("phone ") + (ble.isConnected() ? 1 : 0)); return; }
+  if (l == "hello") {
+    toPlugin("monco-ctl 1"); toPlugin("ver fw " FW_VERSION); toPlugin(String("phone ") + (ble.isConnected() ? 1 : 0));
+    toPlugin(bootInfo());   // why it last started and for how long it has run: the plugin ignores it, a monitor shows it
+    return;
+  }
   if (l.startsWith("ver plugin ")) pluginVer = l.substring(11);
   if (l == "ping" || l.startsWith("monco-ctl")) return;
   if (l.startsWith("cat ")) { catalog = l.substring(4); toPhone(l); return; }
